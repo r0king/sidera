@@ -1,0 +1,128 @@
+# Sidera
+
+A private app on your machine that holds your life as a graph. You feed it raw text, an AI proposes nodes and links, you approve them, and you can then ask questions that it answers by walking the graph.
+
+**Status:** phases 0 to 4 are built. Phase 5 (sharing with other people) is not, and waits until you ask for it.
+
+## Run it
+
+Double-click `Sidera.cmd`, or from this folder:
+
+```
+node server/main.ts
+```
+
+Then open http://localhost:4680. The server listens on this machine only.
+
+The page opens in **Simple** mode: one box to write, paste or ask, and a feed of what needs your attention. The **Simple | Full** switch at the top opens the full workspace with the map, the node panel and every view.
+
+## Open it from your other devices
+
+The server never listens on the network itself. Tailscale forwards port 4680 to it, for devices on your tailnet only:
+
+```
+tailscale serve --bg --tcp 4680 tcp://127.0.0.1:4680
+```
+
+Then open `http://<your-machine>.<your-tailnet>.ts.net:4680` (or `http://<your-machine>:4680`) on the other device. The names the page may be opened under are listed in `allowedHosts` in `settings.json`; any other name is refused. Sidera has no login of its own, so every device on the tailnet can read and change the graph. To turn it off: `tailscale serve --tcp=4680 off`.
+
+## The four rules
+
+1. **Ingest and asking come first.** The map is a way to look at the graph, not the main feature.
+2. **The AI never writes on its own.** Every change it proposes goes through your review, and every change can be undone.
+3. **Everything traces back.** Each node keeps the passage it came from.
+4. **Your data is never locked in.** A daily plain-text export exists from day one.
+
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `data/` | Your graph, the backups, and the local search model. Never share this folder |
+| `settings.json` | Areas, AI profiles, limits, backup folder |
+| `.env` | AI keys. Never share this file |
+| `server/storage/` | The only code that talks to the database |
+| `server/ai/` | Providers, tools, ingest, ask, talk |
+| `server/schedule/`, `server/push/` | Check-in schedule and notifications (Web Push) |
+| `server/ingest/` | One reader per file type |
+| `server/api/` | The routes the page calls |
+| `web/` | The page |
+| `shared/` | The data and API contract both sides are written against |
+| `plan/` | The design documents |
+
+## The AI provider
+
+Set up in Settings, or in `settings.json`. A profile is a provider, an API style, a model, and the name of the key variable in `.env`. The built-in providers cover Anthropic Messages, OpenAI Responses, OpenAI Chat Completions, and any OpenAI-compatible endpoint such as OpenRouter, Ollama or LM Studio. Each job (reading text, answering, quick capture, the weekly summary) can use a different profile.
+
+Only the text needed for a request is sent to the provider you chose. With a local model server nothing leaves this machine. Search runs locally.
+
+## Private things
+
+Every node has a switch, "AI can see this". Turn it off and the node is hidden from the AI: Claude never sees its title, notes, log entries or source quotes, and it appears to Claude only as "Private person" (or whatever its kind is), with its id, so it can still be linked to. A padlock shows beside the name. Marking an area hides everything in it, with no per-node writes. The mark is a normal change, so it is in History and can be undone. What you type or paste yourself still goes to the AI as written. The same mechanism (`hiddenFrom`, one module: `server/privacy.ts`) is what a future "share the graph" feature will use, with the audience `share`.
+
+## Groups (sub-categories)
+
+An area can hold groups, nodes of kind `group`, and a group holds related nodes (each linked to it with PART_OF). On an area or group with six or more nodes filed straight under it, the node card offers **Sort into groups**: Claude suggests groups, sometimes using an existing node such as a project as the group, and the result waits in the Inbox as a checklist. Accepting it adds the groups and moves each ticked node from the area into its group, as one change that History can undo. Ingest and talk then file new nodes into the most specific group that fits ("Work › Clients"). Code: `server/ai/organise.ts`.
+
+Each node kind has its own line icon (`web/src/KindIcon.tsx`); a new kind gets a plain dot until a path is added there.
+
+## Backups
+
+A backup runs a minute after start and then daily, into `data/backups/<date>/`, and the last 14 days are kept. Each one holds the database copy plus plain-text files (`nodes.jsonl`, `links.jsonl`, `entries.jsonl`, `sources.jsonl`, `citations.jsonl`, `changes.jsonl`, `docs.jsonl`) that can be read without Sidera.
+
+These backups sit on the same disk as the graph. To survive a dead disk, set `backup.dir` in `settings.json` to a synced folder.
+
+To restore one into a new folder:
+
+```
+node scripts/restore-backup.ts data/backups/<date> <new data folder>
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm start` | Start the server |
+| `npm run build` | Rebuild the page after changing `web/` |
+| `npm test` | Automated checks for storage, the API and the AI module. They use temporary folders and never call a real provider |
+| `npm run typecheck` | Type-check the server and the page |
+| `node scripts/ui-smoke.ts --mock` | Click through the page in a headless browser against canned data |
+| `node scripts/crash-test.ts` | Kill the database mid-write and check nothing is lost |
+| `node scripts/accept-ingest.ts <file>` | Run a real ingest with your provider against a throwaway database. Costs tokens |
+| `node scripts/accept-ask.ts "<question>" --data <folder>` | Ask a real question of a database. Costs tokens |
+| `node scripts/accept-talk.ts [--data <folder>] [--message "<text>"] [--auto]` | One AI-opened talk and one reply against a copy of a database. Costs tokens |
+| `node scripts/seed-demo.ts <folder> 3000` | Fill a throwaway database with a synthetic graph, for trying the map at scale |
+
+## Talk, check-ins and notifications
+
+**Talk** is a conversation in which the AI also asks you things, and proposes graph changes from what you tell it. It uses the same AI profile as ask. What you say is saved as a source (kind "talk"), so every proposed item quotes your own words. By default proposals wait as a checklist; with `schedule.talk.autoApply` on, each one is written at once as a single undoable change.
+
+**Check-ins** are set in `settings.json` under `schedule` (or on the page). Four are set up and all switched off: Morning plan, Evening review, Weekly review, and Weekly digest. Times are this machine's local time. A slot missed in the last 12 hours while Sidera was off still comes due once; older ones are forgotten. Sidera has to be running at the time.
+
+**Notifications** use Web Push. Keys are made on first use and kept in `.env` (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). A notification carries only the check-in's name, never anything from the graph. Browsers only allow it from a secure address, such as the `tailscale serve` one (see above) or localhost.
+
+## Adding to it
+
+Each of these is one module with a fixed interface:
+
+| To add | Where |
+|---|---|
+| An AI provider | `registerProvider` in `server/ai/providers.ts` |
+| An AI tool | The registry in `server/ai/tools/` |
+| A file type for ingest | `server/ingest/readers.ts` |
+| An embedding model | `server/embed/index.ts` |
+| Another database engine | Implement `Storage` from `server/storage/types.ts` |
+| A view | `web/src/views/`, reading from the same API |
+
+## The plan
+
+| File | What it covers |
+|---|---|
+| [plan/01-decisions.md](plan/01-decisions.md) | The decisions and their reasons |
+| [plan/02-architecture.md](plan/02-architecture.md) | What runs where, and why each piece was chosen |
+| [plan/03-data-model.md](plan/03-data-model.md) | Nodes, links, log entries, sources, history |
+| [plan/04-ai.md](plan/04-ai.md) | How ingest and asking work, the AI's tools and limits |
+| [plan/05-interface.md](plan/05-interface.md) | The screens and what each one does |
+| [plan/06-phases.md](plan/06-phases.md) | Build order, with a "done when" test for each phase |
+| [plan/07-risks.md](plan/07-risks.md) | What could go wrong and how the plan handles it |
+| [plan/08-example-ingest.md](plan/08-example-ingest.md) | A worked example: the quiz summary as nodes and links |
+| [plan/09-name.md](plan/09-name.md) | Why "Sidera", and what the name check did and did not cover |
