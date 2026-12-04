@@ -10,6 +10,7 @@ import { goMore, goTab, useNav, type MoreView } from './nav.ts';
 import { Icon, PATHS, TabHeader } from './parts.tsx';
 import { ScheduleEditor } from './Schedule.tsx';
 import { PrivacyCard } from '../PrivacyCard.tsx';
+import { SecurityCard } from '../SecurityCard.tsx';
 
 const TITLES: Record<MoreView, string> = { schedule: 'Schedule', digest: 'Digest', timeline: 'Timeline', history: 'History' };
 
@@ -39,6 +40,7 @@ export function MoreTab() {
           <Row icon={PATHS.timeline} label="Timeline" sub="Every log entry, by day" testid="more-timeline" onClick={() => goMore('timeline')} />
           <Row icon={PATHS.history} label="History" sub="Every change, with Undo" testid="more-history" onClick={() => goMore('history')} />
         </ul>
+        <SecurityCard />
         <PrivacyCard />
         <InstallCard />
         <ul className="menu">

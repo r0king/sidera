@@ -14,10 +14,10 @@ function isShortLine(text: string): boolean {
   return t.length > 0 && t.length <= LINE_MAX && !/[\r\n]/.test(t);
 }
 
-export function IngestSheet({ onClose }: { onClose: () => void }) {
+export function IngestSheet({ onClose, initialText = '' }: { onClose: () => void; initialText?: string }) {
   const settingsVersion = useApp((s) => s.settingsVersion);
   const settings = useAsync(() => api.aiSettings(), [settingsVersion]);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText);
   const [file, setFile] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState<string | null>(null);

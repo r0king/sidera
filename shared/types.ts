@@ -247,8 +247,8 @@ export type ProposalStatus = 'running' | 'questions' | 'ready' | 'accepted' | 'd
 
 export interface Proposal {
   id: string;
-  /** 'organise' sorts the nodes filed straight under an area or group into sub-groups. */
-  kind: 'ingest' | 'capture' | 'ask' | 'talk' | 'organise';
+  /** 'organise' sorts the nodes filed straight under an area or group into sub-groups. 'external' was sent by another program over MCP. */
+  kind: 'ingest' | 'capture' | 'ask' | 'talk' | 'organise' | 'external';
   sourceId: string | null;
   sourceTitle: string;
   status: ProposalStatus;
@@ -489,11 +489,35 @@ export interface Digest {
   summary: string | null;
 }
 
+// ---------------------------------------------------------------- sign-in and tokens
+
+/** 'read' tokens can only read; 'write' tokens can also hand over proposals and make changes, but never touch settings, keys or sign-in. */
+export type TokenScope = 'read' | 'write';
+
+/** An API token as the page sees it. The token itself is shown once, when it is made. */
+export interface TokenView {
+  id: string; // k_xxxxxxxx
+  name: string;
+  scope: TokenScope;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface AuthStatus {
+  /** True once a password is set: every API call then needs a session or a token. */
+  enabled: boolean;
+  /** Whether this browser may use the API right now. Always true while sign-in is off. */
+  authed: boolean;
+  /** How long a session lasts, in days. */
+  sessionDays: number;
+  minPassword: number;
+}
+
 // ---------------------------------------------------------------- errors
 
 /** Every failed API call returns this body with a 4xx or 5xx status. */
 export interface ApiError {
   error: string;
-  /** 'not_found' | 'invalid' | 'conflict' | 'no_provider' | 'provider_error' | 'internal' */
+  /** 'not_found' | 'invalid' | 'conflict' | 'no_provider' | 'provider_error' | 'unauthorized' | 'forbidden' | 'rate_limited' | 'internal' */
   code: string;
 }

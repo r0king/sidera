@@ -3,8 +3,11 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import type { MiddlewareHandler } from 'hono';
 import type { ApiError } from '../shared/types.ts';
 import { aiRoutes } from './api/ai.ts';
+import { authGuard, authRoutes } from './api/auth.ts';
+import { mcpRoutes } from './mcp/mcp.ts';
 import { graphRoutes } from './api/graph.ts';
 import { scheduleRoutes } from './api/schedule.ts';
 import { getSettings, paths } from './config.ts';
@@ -30,14 +33,29 @@ export function buildApp(ctx: AppContext): Hono {
   const hostOf = (url: string): string | null => {
     try { return new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase(); } catch { return null; }
   };
-  app.use('/api/*', async (c, next) => {
+  const hostCheck: MiddlewareHandler = async (c, next) => {
     const origin = c.req.header('origin');
     const hosts = [hostOf(c.req.url), ...(origin ? [hostOf(origin)] : [])];
     if (hosts.some((h) => !h || !allowed.has(h))) {
       return c.json<ApiError>({ error: 'Requests from other sites are refused.', code: 'invalid' }, 403);
     }
     await next();
+  };
+  // Headers for every answer: the page is never framed, never guessed at, and sends no referrer.
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('x-content-type-options', 'nosniff');
+    c.header('x-frame-options', 'DENY');
+    c.header('referrer-policy', 'no-referrer');
   });
+  app.use('/api/*', hostCheck);
+  app.use('/mcp', hostCheck);
+  // With a password set, every API call needs a session or a token. The page itself (scripts, styles,
+  // icons) holds no data, so it is served to anyone and shows the sign-in screen.
+  app.use('/api/*', authGuard());
+
+  app.route('/', authRoutes());
+  app.route('/', mcpRoutes(ctx));
 
   app.route('/', graphRoutes(ctx));
   app.route('/', aiRoutes(ctx));

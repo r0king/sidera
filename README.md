@@ -65,6 +65,32 @@ An area can hold groups, nodes of kind `group`, and a group holds related nodes 
 
 Each node kind has its own line icon (`web/src/KindIcon.tsx`); a new kind gets a plain dot until a path is added there.
 
+## Sign-in and API keys
+
+Sidera starts **open**: anyone who can reach it (this PC, or your Tailscale network) can use it. Set a password under **More > Security** to lock it. Then every `/api/*` call needs a signed-in browser (an HttpOnly, SameSite=Strict cookie, 30 days) or an API key. Only a hash of the password is stored (`data/auth.json`, scrypt). Five wrong passwords in 15 minutes pause sign-in for everyone for a while. "Sign out other devices" and changing the password end every other session.
+
+The page itself is served without signing in, since it only shows the sign-in screen.
+
+Locked out? On this PC: `node scripts/auth.ts reset` removes the password. Other commands: `status`, `set-password`, `token <name> [read|write]`.
+
+**API keys** (`sdt_...`) are made under More > Security > Connect other tools, shown once, and stored only as a hash. A *read* key can only make GET calls; a *write* key can also change the graph. No key can reach the password, keys, privacy, AI keys, schedule or push settings.
+
+## MCP (other AI tools)
+
+`POST /mcp` is a Model Context Protocol server (Streamable HTTP, stateless) so Claude Code, Claude Desktop and others can read your graph. It always needs a key, even while the app has no password.
+
+```
+claude mcp add --transport http sidera https://<your-host>/mcp --header "Authorization: Bearer <key>"
+```
+
+For clients that only speak stdio, `scripts/mcp-stdio.ts` bridges to the HTTP endpoint (set `SIDERA_TOKEN`, and `SIDERA_URL`, the site address without `/mcp`, if it is not `http://localhost:4680`).
+
+Tools: `graph_overview`, `search`, `get_node`, `neighbours`, `find_path`, `timeline`, `graph_query`. A *write* key also gets `propose_changes`, which only puts a checklist in your Inbox (from "From <key name>"); nothing is written until you accept. Private nodes are hidden from MCP clients exactly as from Claude (and "Claude sees everything" lifts it the same way). Code: `server/mcp/mcp.ts`.
+
+## Share to Sidera (phone)
+
+With the page installed as an app on Android, Sidera appears in the Share menu. Sharing text or a link opens the "Add" sheet filled in. (iOS does not support this for installed web apps.)
+
 ## Backups
 
 A backup runs a minute after start and then daily, into `data/backups/<date>/`, and the last 14 days are kept. Each one holds the database copy plus plain-text files (`nodes.jsonl`, `links.jsonl`, `entries.jsonl`, `sources.jsonl`, `citations.jsonl`, `changes.jsonl`, `docs.jsonl`) that can be read without Sidera.

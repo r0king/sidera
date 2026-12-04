@@ -1,4 +1,6 @@
 // The privacy mark in real storage: stored, undone, inherited from the area, validated, backed up.
+// Isolated settings first: canSee reads the "Claude sees everything" switch, which must not come from the real settings.json.
+import '../ai/testing/env.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

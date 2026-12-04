@@ -4,8 +4,26 @@
 import type {
   AiProfile, AiSettings, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, ExtractedFile, GraphNode, MemoryNote, Meta, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
-  Source, SourceSummary, StarterQuestions, Subgraph, TimelineEntry,
+  Source, SourceSummary, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView,
 } from './types.ts';
+
+// ============================================================ sign-in routes
+// Implemented in server/api/auth.ts. Everything except status and login needs a session (or, while sign-in is off, nothing).
+
+export interface AuthApi {
+  'GET /api/auth/status': { response: AuthStatus };
+  'POST /api/auth/login': { body: { password: string }; response: AuthStatus };
+  'POST /api/auth/logout': { response: AuthStatus };
+  /** Sets the first password, or changes it (then `current` is required). Signs every other device out. */
+  'PUT /api/auth/password': { body: { current?: string; next: string }; response: AuthStatus };
+  /** Turns sign-in off again. Needs the current password. */
+  'DELETE /api/auth/password': { body: { current: string }; response: AuthStatus };
+  'POST /api/auth/signout-all': { response: AuthStatus };
+  'GET /api/auth/tokens': { response: TokenView[] };
+  /** The token is in the response once and cannot be read again. */
+  'POST /api/auth/tokens': { body: { name: string; scope: TokenScope }; response: { token: string; view: TokenView } };
+  'DELETE /api/auth/tokens/:id': { response: { ok: true } };
+}
 
 // ============================================================ graph routes
 // Implemented in server/api/graph.ts

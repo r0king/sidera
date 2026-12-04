@@ -331,7 +331,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -445,6 +445,8 @@ function askStream(question: string): string {
 function route(method: string, path: string, query: URLSearchParams, body: unknown, rawBody: string): Reply {
   const seg = path.split('/').filter(Boolean).slice(1); // drop "api"
   const key = `${method} /${seg.join('/')}`;
+  // With a password set and nobody signed in, everything but the sign-in routes answers 401, like the real server.
+  if (state.auth.enabled && !state.auth.authed && seg[0] !== 'auth') return { status: 401, body: { error: 'Sign in to use Sidera.', code: 'unauthorized' } };
   const nodeMatch = /^\/nodes\/([^/]+)(?:\/(neighbours|series))?$/.exec('/' + seg.join('/'));
   if (state.emptyMode && (key === 'GET /overview' || key === 'GET /meta' || key === 'GET /changes' || key === 'GET /sources')) {
     const areas = G.nodes.filter((n) => n.kind === 'area').map((a) => ({ ...a, degree: 0 }));
@@ -520,6 +522,39 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
   }
   if (seg[0] === 'ai' && seg[1] === 'profiles' && seg[3] === 'test') return { body: { ok: true, message: 'Replied and called the test tool.' } };
   if (key === 'GET /ai/presets') return { body: PRESETS };
+  if (seg[0] === 'auth') {
+    const st = () => ({ enabled: state.auth.enabled, authed: state.auth.authed, sessionDays: 30, minPassword: 10 });
+    const b = (body ?? {}) as Record<string, string>;
+    if (key === 'GET /auth/status') return { body: st() };
+    if (key === 'POST /auth/login') {
+      if (b.password !== state.auth.password) return { status: 401, body: { error: 'That password is not right.', code: 'unauthorized' } };
+      state.auth.authed = true;
+      return { body: st() };
+    }
+    if (key === 'POST /auth/logout') { state.auth.authed = !state.auth.enabled; return { body: st() }; }
+    if (!state.auth.authed) return { status: 401, body: { error: 'Sign in to use Sidera.', code: 'unauthorized' } };
+    if (key === 'PUT /auth/password') {
+      if (state.auth.enabled && b.current !== state.auth.password) return { status: 401, body: { error: 'The current password is not right.', code: 'unauthorized' } };
+      if (!b.next || b.next.length < 10) return { status: 400, body: { error: 'Use at least 10 characters.', code: 'invalid' } };
+      state.auth.enabled = true;
+      state.auth.password = b.next;
+      return { body: st() };
+    }
+    if (key === 'DELETE /auth/password') {
+      if (b.current !== state.auth.password) return { status: 401, body: { error: 'The current password is not right.', code: 'unauthorized' } };
+      state.auth.enabled = false;
+      state.auth.password = '';
+      return { body: st() };
+    }
+    if (key === 'POST /auth/signout-all') return { body: st() };
+    if (key === 'GET /auth/tokens') return { body: state.tokens };
+    if (key === 'POST /auth/tokens') {
+      const view = { id: 'k_mock' + ++state.tokenSeq, name: b.name, scope: b.scope, createdAt: iso(0), lastUsedAt: null };
+      state.tokens.push(view);
+      return { body: { token: 'sdt_MOCKTOKEN' + state.tokenSeq, view } };
+    }
+    if (seg[1] === 'tokens' && method === 'DELETE') { state.tokens = state.tokens.filter((t) => t.id !== seg[2]); return { body: { ok: true } }; }
+  }
   if (key === 'GET /privacy') return { body: { aiSeesAll: state.aiSeesAll, hiddenFromAi: 2 } };
   if (key === 'PUT /privacy') { state.aiSeesAll = (body as { aiSeesAll: boolean }).aiSeesAll; return { body: { aiSeesAll: state.aiSeesAll, hiddenFromAi: 2 } }; }
   if (key === 'GET /ingest/formats') return { body: { extensions: ['.doc', '.docx', '.htm', '.html', '.markdown', '.md', '.pdf', '.txt'] } };
@@ -717,7 +752,7 @@ async function main() {
     page.on('console', (m) => {
       if (m.type() !== 'error') return;
       // The mock answers the digest summary with a deliberate 400 (no provider); the browser logs that fetch.
-      if (MOCK && m.text().includes('status of 400')) return;
+      if (MOCK && (m.text().includes('status of 400') || m.text().includes('status of 401'))) return;
       failures.push(`console.error: ${m.text()}`);
     });
     if (MOCK) await installMock(page);
@@ -1368,7 +1403,8 @@ async function main() {
       pg.on('pageerror', (e) => failures.push(`phone page error: ${e.message}`));
       pg.on('console', (m) => {
         if (m.type() !== 'error') return;
-        if (m.text().includes('status of 400') || m.text().includes('status of 409') || m.text().includes('status of 500')) return;
+        // 401 is expected in the sign-in steps: a wrong password and an ended session answer it on purpose
+        if (m.text().includes('status of 400') || m.text().includes('status of 401') || m.text().includes('status of 409') || m.text().includes('status of 500')) return;
         failures.push(`phone console.error: ${m.text()}`);
       });
       await installMock(pg);
@@ -1726,6 +1762,44 @@ async function main() {
         if (state.aiSeesAll) throw new Error('the switch did not turn off');
       });
 
+      // Security: no password at first (with a warning), set one, make and remove a key for another program.
+      await pstep('security', async () => {
+        if (!MOCK) return;
+        await psee('[data-testid="security-card"].warn', 'the "no password yet" warning');
+        await pg.locator('[data-testid="sec-set"]').click();
+        await pg.locator('[data-testid="sec-new"]').fill('short');
+        await pg.locator('[data-testid="sec-again"]').fill('short');
+        await pg.locator('[data-testid="sec-save"]').click();
+        await psee('[data-testid="sec-form"] .error-text', 'the "at least 10" message');
+        await pg.locator('[data-testid="sec-new"]').fill('a long enough pass');
+        await pg.locator('[data-testid="sec-again"]').fill('a different pass');
+        await pg.locator('[data-testid="sec-save"]').click();
+        await pg.waitForFunction("(document.querySelector('[data-testid=\"sec-form\"] .error-text')?.textContent ?? '').includes('do not match')", undefined, { timeout: 4000 });
+        await pg.locator('[data-testid="sec-again"]').fill('a long enough pass');
+        await pg.locator('[data-testid="sec-save"]').click();
+        await pg.waitForSelector('[data-testid="security-card"]:not(.warn)', { timeout: 5000 });
+        if (!state.auth.enabled) throw new Error('the password was not set');
+        await psee('[data-testid="sec-signout"]', 'the sign out button');
+        await noSideways('Security');
+        await pshot('security-on');
+        await pg.locator('[data-testid="token-add"]').scrollIntoViewIfNeeded();
+        await pg.locator('[data-testid="token-add"]').click();
+        await pg.locator('[data-testid="token-name"]').fill('Claude Code');
+        await pg.locator('[data-testid="token-scope"]').selectOption('write');
+        await pg.locator('[data-testid="token-create"]').click();
+        await psee('[data-testid="token-made"] [data-testid="token-value"]', 'the key, shown once');
+        const shown = await pg.locator('[data-testid="token-value"]').innerText();
+        if (!shown.startsWith('sdt_')) throw new Error('the key is "' + shown + '"');
+        await psee('[data-testid="token-row"]', 'the key in the list');
+        const listed = await pg.locator('[data-testid="token-row"]').innerText();
+        if (listed.includes('sdt_')) throw new Error('the list shows the key itself');
+        await noSideways('Keys');
+        await pshot('security-key');
+        await pg.getByRole('button', { name: 'Remove Claude Code' }).click();
+        await pg.waitForFunction("!document.querySelector('[data-testid=\"token-row\"]')", undefined, { timeout: 4000 });
+        if (state.tokens.length) throw new Error('the key was not removed');
+      });
+
       await pstep('schedule', async () => {
         await pg.locator('[data-testid="more-schedule"]').click();
         await psee('[data-testid="schedule"] [data-testid="checkin"]', 'the check-ins');
@@ -1858,6 +1932,42 @@ async function main() {
         await psee('[data-testid="simple"]', 'Simple after switching back');
       });
 
+      // Signed out: the sign-in screen replaces the app; a wrong password says so; the right one opens it.
+      await pstep('sign-in-screen', async () => {
+        if (!MOCK) return;
+        state.auth.authed = false;
+        await pg.goto(`${BASE}/?tab=more`, { waitUntil: 'load' });
+        await psee('[data-testid="login"]', 'the sign-in screen');
+        if (await pg.locator('[data-testid="tab-more"]').count()) throw new Error('the app is showing behind the sign-in screen');
+        await noSideways('Sign-in');
+        await pshot('sign-in');
+        await pg.locator('[data-testid="login-password"]').fill('wrong wrong wrong');
+        await pg.locator('[data-testid="login-submit"]').click();
+        await psee('[data-testid="login-error"]', 'the wrong-password message');
+        await pg.locator('[data-testid="login-password"]').fill('a long enough pass');
+        await pg.locator('[data-testid="login-submit"]').click();
+        await psee('[data-testid="tab-more"]', 'the app after signing in');
+        // a session that ends while the app is open brings the sign-in screen back
+        state.auth.authed = false;
+        // the app polls the server, so the 401 is noticed within seconds without any tap
+        await pg.waitForSelector('[data-testid="login"]', { timeout: 25000 }).catch(() => { throw new Error('the sign-in screen did not come back after the session ended'); });
+        state.auth.authed = true;
+        state.auth.enabled = false;
+      });
+
+      // Text shared to Sidera from another app (the phone's Share menu) opens the add sheet, filled in.
+      await pstep('share-target', async () => {
+        if (!MOCK) return;
+        await pg.goto(`${BASE}/?share=1&title=Great%20article&text=Read%20this%20later&url=https%3A%2F%2Fexample.com%2Fa`, { waitUntil: 'load' });
+        await psee('[data-testid="ingest-sheet"]', 'the add sheet');
+        const got = await pg.locator('[data-testid="ingest-sheet"] textarea').inputValue();
+        if (!got.includes('Great article') || !got.includes('Read this later') || !got.includes('https://example.com/a')) throw new Error('the shared text is "' + got + '"');
+        if (new URL(pg.url()).searchParams.has('share') && false) throw new Error('unreachable');
+        await pg.keyboard.press('Escape');
+        await pg.waitForFunction("!document.querySelector('[data-testid=\"ingest-sheet\"]')", undefined, { timeout: 4000 });
+        if (new URL(pg.url()).searchParams.has('share')) throw new Error('the share parameters are still in the address');
+      });
+
       await pstep('no-overflow-360', async () => {
         await pg.setViewportSize({ width: 360, height: 740 });
         for (const q of ['talk', 'inbox', 'graph', 'more', 'more&view=schedule', 'more&view=digest', 'more&view=timeline', 'more&view=history']) {
@@ -1886,6 +1996,8 @@ async function main() {
         const sw = (await sp.evaluate(`(async () => {
           const reg = await navigator.serviceWorker.ready;
           const w = reg.active;
+          // ready resolves while the worker may still be finishing its activate step
+          for (let i = 0; w && w.state !== 'activated' && i < 50; i++) await new Promise((r) => setTimeout(r, 100));
           return { state: w ? w.state : null, scope: reg.scope, script: w ? w.scriptURL : null };
         })()`)) as { state: string | null; scope: string; script: string | null };
         if (sw.state !== 'activated' || !sw.script?.endsWith('/sw.js')) throw new Error(`the service worker is ${JSON.stringify(sw)}`);

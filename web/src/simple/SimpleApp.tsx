@@ -6,7 +6,8 @@ import { setState, setUiMode, useApp, type UiMode } from '../store.ts';
 import { GraphTab } from './GraphTab.tsx';
 import { InboxTab, useInboxCount } from './InboxTab.tsx';
 import { MoreTab } from './MoreTab.tsx';
-import { applyInitialUrl, goTab, TABS, useNav, type Tab } from './nav.ts';
+import { IngestSheet } from './IngestSheet.tsx';
+import { applyInitialUrl, clearShared, goTab, sharedAtLoad, TABS, useNav, type Tab } from './nav.ts';
 import { NodeCard } from './NodeCard.tsx';
 import { Icon, PATHS } from './parts.tsx';
 import { TalkTab } from './TalkTab.tsx';
@@ -59,6 +60,8 @@ export function SimpleApp() {
   const count = useInboxCount();
   const selectedId = useApp((s) => s.selectedId);
   const nodeCardId = useApp((s) => s.nodeCardId);
+  // Something shared to Sidera from another app opens the add sheet, ready to send.
+  const [shared, setShared] = useState<string | null>(() => sharedAtLoad());
 
   useEffect(() => {
     const stop = watchRuns();
@@ -117,6 +120,15 @@ export function SimpleApp() {
           <MoreTab />
         </div>
       </main>
+      {shared !== null && (
+        <IngestSheet
+          initialText={shared}
+          onClose={() => {
+            clearShared();
+            setShared(null);
+          }}
+        />
+      )}
       {nodeCardId && (
         <NodeCard
           key={nodeCardId}

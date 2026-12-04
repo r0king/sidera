@@ -794,3 +794,24 @@ html, body { touch-action: pan-x pan-y; overscroll-behavior: none; }
 .organise-card .oc-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .organise-card .btn { grid-column: 2; justify-self: start; margin-top: 4px; }
 .organise-card.crowded { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: linear-gradient(160deg, var(--accent-soft), var(--s1) 65%); }
+
+/* ---------------------------------------------------------------- sign-in, security */
+.login-wait { min-height: 100dvh; background: var(--bg); }
+.login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); }
+.login-card { width: min(380px, 100%); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 22px; background: var(--s1); border: 1px solid var(--line); border-radius: 22px; text-align: center; }
+.login-card h1 { margin: 0; font-size: 26px; }
+.login-card p { margin: 0 0 4px; }
+.login-card input { width: 100%; font-size: 16px; min-height: 48px; text-align: center; }
+.login-card .btn { width: 100%; min-height: 48px; }
+.login-card .error-text { max-width: 100%; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.security-card.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: linear-gradient(160deg, var(--warn-soft), var(--s1) 70%); }
+.card-actions.wrap { flex-wrap: wrap; }
+.sec-form { display: flex; flex-direction: column; gap: 10px; }
+.tokens-card { margin-top: 16px; }
+.token-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.token-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--s2); }
+.token-list .t-main { display: flex; flex-direction: column; min-width: 0; }
+.token-made { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent); border-radius: 14px; background: var(--ok-soft); }
+.token-made p { margin: 0; }
+.token-value { display: block; padding: 10px; border-radius: 10px; background: var(--bg); font-family: var(--mono); font-size: 12px; word-break: break-all; user-select: all; }

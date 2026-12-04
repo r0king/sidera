@@ -281,7 +281,9 @@ test('ask with no provider is a normal 409 error, not a stream', async () => {
 });
 
 test('digest summary: summary is null without a digest provider, and written text with one', async () => {
-  storage.addEntry(storage.addNode({ title: 'Running' }).id, '2026-11-24', 'Ran 5k', 5, 'km');
+  // Dates relative to today: the digest's default window is the last seven days.
+  const ymd = (back: number) => new Date(Date.now() - back * 86_400_000).toLocaleDateString('en-CA');
+  storage.addEntry(storage.addNode({ title: 'Running' }).id, ymd(1), 'Ran 5k', 5, 'km');
   const none = await post('/api/digest/summary', {});
   assert.equal(none.status, 200);
   const d0 = await none.json() as Digest;
@@ -291,15 +293,15 @@ test('digest summary: summary is null without a digest provider, and written tex
 
   const m = scripted(() => ({ text: ' You logged one run. Health had no other activity. ' }));
   useMock({ m: m.model });
-  const res = await post('/api/digest/summary', { from: '2026-11-19', to: '2026-11-25' });
+  const res = await post('/api/digest/summary', { from: ymd(6), to: ymd(0) });
   const d = await res.json() as Digest;
   assert.equal(d.summary, 'You logged one run. Health had no other activity.');
-  assert.equal(d.from, '2026-11-19');
+  assert.equal(d.from, ymd(6));
   assert.deepEqual(m.calls[0].tools, []);
   assert.match(m.calls[0].prompt, /Ran 5k/);
 
   assert.equal((await post('/api/digest/summary', { from: 'last week' })).status, 400);
-  assert.equal((await post('/api/digest/summary', { from: '2026-11-25', to: '2026-11-01' })).status, 400);
+  assert.equal((await post('/api/digest/summary', { from: ymd(0), to: ymd(30) })).status, 400);
   const empty = await app.request('/api/digest/summary', { method: 'POST' });
   assert.equal(empty.status, 200);
 });

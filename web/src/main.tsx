@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { AuthGate } from './AuthGate.tsx';
 import { captureInstallPrompt } from './pwa.ts';
 import { applyUrl } from './simple/nav.ts';
 import { watchForUpdates } from './updates.ts';
@@ -27,6 +28,8 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <AuthGate>
+      <App />
+    </AuthGate>
   </StrictMode>,
 );

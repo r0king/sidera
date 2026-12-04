@@ -374,7 +374,7 @@ function plural(n: number, one: string, many = one + 's') {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-const SUMMARY_PREFIX: Record<Proposal['kind'], string> = { ingest: 'Ingest', capture: 'Capture', ask: 'Chat', talk: 'Talk', organise: 'Organise' };
+const SUMMARY_PREFIX: Record<Proposal['kind'], string> = { ingest: 'Ingest', capture: 'Capture', ask: 'Chat', talk: 'Talk', organise: 'Organise', external: 'MCP' };
 
 const accepting = new Set<string>();
 

@@ -86,6 +86,32 @@ export function applyUrl(href: string) {
 }
 
 /** The first load: an address with ?run= starts that talk. */
+/**
+ * Text another app shared to Sidera (the phone's Share menu), which arrives as ?share=1&title=&text=&url=.
+ * Read-only: the sheet it opens calls clearShared() when it closes.
+ */
+export function sharedAtLoad(search = typeof location === 'undefined' ? '' : location.search): string | null {
+  const p = new URLSearchParams(search);
+  if (p.get('share') !== '1') return null;
+  const parts: string[] = [];
+  for (const k of ['title', 'text', 'url']) {
+    const v = (p.get(k) ?? '').trim();
+    // Many apps put the link in "text" as well as "url"; do not repeat it.
+    if (v && !parts.some((x) => x.includes(v))) parts.push(v);
+  }
+  return parts.length ? parts.join('\n').slice(0, 20000) : null;
+}
+
+export function clearShared() {
+  try {
+    const u = new URL(location.href);
+    for (const k of ['share', 'title', 'text', 'url']) u.searchParams.delete(k);
+    history.replaceState(null, '', u);
+  } catch {
+    /* the address bar is cosmetic */
+  }
+}
+
 export function applyInitialUrl() {
   const p = parse(location.search);
   if (p.run) startRun(p.run);

@@ -1,8 +1,8 @@
 // The only place the page talks to the server. Typed from the contract in shared/api.ts.
-import type { AiApi, GraphApi, PrivacyApi, ScheduleApi } from '../../shared/api.ts';
+import type { AiApi, AuthApi, GraphApi, PrivacyApi, ScheduleApi } from '../../shared/api.ts';
 import type { AiProfile, AiSettings, ApiError, AskEvent, ChatMode, ChatThread, CheckinRun, MemoryNote, Op, ScheduleSettings, StarterQuestions } from '../../shared/types.ts';
 
-type Routes = GraphApi & AiApi & ScheduleApi & PrivacyApi;
+type Routes = GraphApi & AiApi & ScheduleApi & PrivacyApi & AuthApi;
 type Res<K extends keyof Routes> = Routes[K] extends { response: infer R } ? R : never;
 type Body<K extends keyof Routes> = Routes[K] extends { body: infer B } ? B : never;
 type Query<K extends keyof Routes> = Routes[K] extends { query: infer Q } ? Q : never;
@@ -36,7 +36,15 @@ function qs(query?: unknown): string {
   return s ? `?${s}` : '';
 }
 
+/** Told when the server says sign-in is needed (a session ended, or the password was changed on another device). */
+const lockListeners = new Set<() => void>();
+export function onLocked(l: () => void): () => void {
+  lockListeners.add(l);
+  return () => lockListeners.delete(l);
+}
+
 async function toFailure(res: Response): Promise<ApiFailure> {
+  if (res.status === 401 && !new RegExp("/api/auth/(login|password)").test(res.url)) lockListeners.forEach((l) => l());
   let body: Partial<ApiError> | null = null;
   try {
     body = (await res.json()) as Partial<ApiError>;
@@ -121,6 +129,16 @@ export const api = {
   source: (id: string) => get<'GET /api/sources/:id'>(`/api/sources/${enc(id)}`),
   digest: (from?: string, to?: string) => get<'GET /api/digest'>('/api/digest', { from, to }),
   backup: () => request<Res<'POST /api/backup'>>('POST', '/api/backup'),
+
+  authStatus: () => get<'GET /api/auth/status'>('/api/auth/status'),
+  login: (password: string) => request<Res<'POST /api/auth/login'>>('POST', '/api/auth/login', { password }),
+  logout: () => request<Res<'POST /api/auth/logout'>>('POST', '/api/auth/logout'),
+  setPassword: (next: string, current?: string) => request<Res<'PUT /api/auth/password'>>('PUT', '/api/auth/password', { next, current }),
+  removePassword: (current: string) => request<Res<'DELETE /api/auth/password'>>('DELETE', '/api/auth/password', { current }),
+  signOutEverywhere: () => request<Res<'POST /api/auth/signout-all'>>('POST', '/api/auth/signout-all'),
+  tokens: () => get<'GET /api/auth/tokens'>('/api/auth/tokens'),
+  createToken: (name: string, scope: 'read' | 'write') => request<Res<'POST /api/auth/tokens'>>('POST', '/api/auth/tokens', { name, scope }),
+  revokeToken: (id: string) => request<Res<'DELETE /api/auth/tokens/:id'>>('DELETE', `/api/auth/tokens/${enc(id)}`),
 
   aiSettings: () => get<'GET /api/ai/settings'>('/api/ai/settings'),
   privacy: () => get<'GET /api/privacy'>('/api/privacy'),
