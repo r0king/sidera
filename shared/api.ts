@@ -2,7 +2,7 @@
 // All bodies are JSON. Failures return ApiError (see types.ts) with a 4xx/5xx status.
 // The server listens on 127.0.0.1 only.
 import type {
-  AiProfile, AiSettings, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, ExtractedFile, GraphNode, MemoryNote, Meta, PrivacySettings,
+  AiProfile, AiSettings, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
   Source, SourceSummary, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView,
 } from './types.ts';
@@ -39,6 +39,11 @@ export interface GraphApi {
   'GET /api/path': { query: { from: string; to: string }; response: PathResult | null };
   'GET /api/search': { query: { q: string; limit?: number; mode?: 'hybrid' | 'keyword' | 'meaning' }; response: SearchHit[] };
   'GET /api/timeline': { query: { from?: string; to?: string; nodeId?: string; limit?: number }; response: TimelineEntry[] };
+  /**
+   * Log entries and new nodes from the same date 1 to 3 weeks, 1 to 11 months and 1 to 10 years before `date`
+   * (default: today on this machine). Only dates with something on them; at most 8 entries and 8 nodes each.
+   */
+  'GET /api/on-this-day': { query: { date?: string }; response: OnThisDay };
 
   /** Every edit the page makes itself goes through here, with actor 'user'. */
   'POST /api/changes': { body: { summary: string; ops: Op[] }; response: ApplyResult };

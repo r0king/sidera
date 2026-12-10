@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 import type { Page, Route } from 'playwright-core';
 import type {
   AiProfile, AiProfileView, AppliedChange, CheckinRun, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest,
-  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, Op, PathResult, Proposal, ProposalItem, ProposalSummary,
+  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, PathResult, Proposal, ProposalItem, ProposalSummary,
   SearchHit, Series, Source, SourceSummary, StarterQuestions, Status, Subgraph, TimelineEntry,
 } from '../shared/types.ts';
 
@@ -331,7 +331,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { otdDates: [] as string[], schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -473,6 +473,17 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     return { body: hits };
   }
   if (key === 'GET /path') return { body: pathBetween(query.get('from') ?? '', query.get('to') ?? '') };
+  if (key === 'GET /on-this-day') {
+    state.otdDates.push(query.get('date') ?? '');
+    if (state.emptyMode) return { body: { date: dayOffset(0), groups: [] } satisfies OnThisDay };
+    const tl = (k: number): TimelineEntry[] => G.entries.filter((e) => e.date === dayOffset(k)).map((e) => ({ ...e, nodeTitle: byId(e.nodeId)!.title, nodeKind: byId(e.nodeId)!.kind }));
+    const groups: OnThisDayGroup[] = [
+      { date: dayOffset(7), label: 'A week ago', entries: tl(7), nodes: [], more: false },
+      { date: dayOffset(14), label: '2 weeks ago', entries: tl(14), nodes: [], more: false },
+      { date: dayOffset(365), label: 'A year ago', entries: [], nodes: [byId(titleId('Journaling'))!], more: false },
+    ];
+    return { body: { date: dayOffset(0), groups } satisfies OnThisDay };
+  }
   if (key === 'GET /timeline') {
     const tl: TimelineEntry[] = [...G.entries].sort((a, b) => b.date.localeCompare(a.date)).map((e) => ({ ...e, nodeTitle: byId(e.nodeId)!.title, nodeKind: byId(e.nodeId)!.kind }));
     return { body: tl };
@@ -936,6 +947,32 @@ async function main() {
         await page.waitForFunction("(document.querySelector('[data-card=\"done\"][data-pid=\"p_run\"]')?.textContent ?? '').includes('Undone')", undefined, { timeout: 6000 }).catch(() => {
           throw new Error('the card did not show Undone after Undo');
         });
+      });
+
+      await step('on-this-day', async () => {
+        await tabTo('talk');
+        await see('[data-testid="on-this-day"]', 'the On this day card on the empty Talk screen');
+        if (!state.otdDates.includes(dayOffset(0))) throw new Error(`the page did not send its own date (sent ${state.otdDates.join(', ')})`);
+        if ((await page.locator('[data-testid="otd-day"]').count()) !== 2) throw new Error('more than the first two days show before "Show more"');
+        await page.locator('[data-testid="otd-all"]').click();
+        await see('[data-testid="otd-node"]', 'a node added a year ago, after Show more');
+        await page.waitForTimeout(300);
+        await shot('talk-on-this-day');
+        await page.locator('[data-testid="otd-entry"]').first().click();
+        await see('[data-testid="node-card"] h2', 'the node card from an On this day row');
+        const title = await page.locator('[data-testid="node-card"] h2').innerText();
+        if (title !== 'Sleep by 11') throw new Error(`the row opened "${title}", expected "Sleep by 11"`);
+        await page.locator('[data-testid="sheet-close"]').click();
+        await page.waitForTimeout(250);
+        const before = state.talkCalls.length;
+        await page.locator('[data-testid="otd-talk"]').first().click();
+        await see('.bubble.assistant', 'the talk opened with a question about that day', 8000);
+        const call = state.talkCalls[before];
+        if (!call?.opening || !/^A week ago, on .+, you logged "Slept" \(Sleep by 11\)\. How has it gone since\?$/.test(call.opening)) {
+          throw new Error(`the talk opened with "${call?.opening ?? '(nothing)'}"`);
+        }
+        await page.locator('[data-testid="new-talk"]').click();
+        await see('[data-testid="chip-whatsnew"]', 'the empty Talk screen again after New talk');
       });
 
       await step('talk-desktop', async () => {
@@ -1479,6 +1516,14 @@ async function main() {
         if (!bar || bar.height < 55.5 || Math.round(bar.y + bar.height) !== 844) throw new Error(`the tab bar is at y=${bar?.y} h=${bar?.height}`);
         const fs = (await pg.evaluate("parseFloat(getComputedStyle(document.querySelector('#talk-input')).fontSize)")) as number;
         if (fs < 16) throw new Error(`the message box font is ${fs}px, which makes phones zoom on focus`);
+      });
+
+      await pstep('on-this-day', async () => {
+        await psee('[data-testid="on-this-day"]', 'the On this day card');
+        await pg.locator('[data-testid="on-this-day"]').scrollIntoViewIfNeeded();
+        await pg.waitForTimeout(200);
+        await noSideways('Talk with On this day');
+        await bigEnough('[data-testid="otd-talk"], [data-testid="otd-entry"], [data-testid="otd-all"]', 'an On this day control');
       });
 
       await pstep('due-banner-start', async () => {

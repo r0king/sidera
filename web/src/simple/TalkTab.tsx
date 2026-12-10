@@ -10,6 +10,7 @@ import { notify, useApp } from '../store.ts';
 import { timeAgo, useAsync } from '../ui.tsx';
 import { IngestSheet } from './IngestSheet.tsx';
 import { startRun } from './nav.ts';
+import { OnThisDay } from './OnThisDay.tsx';
 import { Icon, PATHS, TabHeader } from './parts.tsx';
 import { Sheet } from './Sheet.tsx';
 import { AppliedLine, InlineProposal } from './TalkParts.tsx';
@@ -334,6 +335,7 @@ function TalkEmpty({ mode, onFocusInput }: { mode: 'ask' | 'talk'; onFocusInput:
               </div>
             </div>
           )}
+          <OnThisDay disabled={busy !== null} />
         </>
       ) : (
         <>

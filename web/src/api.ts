@@ -120,6 +120,7 @@ export const api = {
   path: (from: string, to: string) => get<'GET /api/path'>('/api/path', { from, to }),
   search: (q: string, limit = 12, signal?: AbortSignal) => get<'GET /api/search'>('/api/search', { q, limit }, signal),
   timeline: (query: Query<'GET /api/timeline'> = {}) => get<'GET /api/timeline'>('/api/timeline', query),
+  onThisDay: (date?: string) => get<'GET /api/on-this-day'>('/api/on-this-day', { date }),
   applyChange: (summary: string, ops: Op[]) =>
     request<Res<'POST /api/changes'>>('POST', '/api/changes', { summary, ops } satisfies Body<'POST /api/changes'>),
   changes: (limit = 100, offset = 0) => get<'GET /api/changes'>('/api/changes', { limit, offset }),

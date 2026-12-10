@@ -128,6 +128,8 @@ node scripts/restore-backup.ts data/backups/<date> <new data folder>
 
 **Talk** is a conversation in which the AI also asks you things, and proposes graph changes from what you tell it. It uses the same AI profile as ask. What you say is saved as a source (kind "talk"), so every proposed item quotes your own words. By default proposals wait as a checklist; with `schedule.talk.autoApply` on, each one is written at once as a single undoable change.
 
+**On this day** sits on the empty Talk screen, under the starter questions. It lists what you logged and what you added on the same date one to three weeks ago, one to eleven months ago, and one to ten years ago (a date a month does not have, such as the 31st, is skipped for that month). Tap a line to open that node, or **Talk about it** to start a talk that opens with a question about that day. It only appears when one of those dates has something on it.
+
 **Check-ins** are set in `settings.json` under `schedule` (or on the page). Four are set up and all switched off: Morning plan, Evening review, Weekly review, and Weekly digest. Times are this machine's local time. A slot missed in the last 12 hours while Sidera was off still comes due once; older ones are forgotten. Sidera has to be running at the time.
 
 **Notifications** use Web Push. Keys are made on first use and kept in `.env` (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). A notification carries only the check-in's name, never anything from the graph. Browsers only allow it from a secure address, such as the `tailscale serve` one (see above) or localhost.

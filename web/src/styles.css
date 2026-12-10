@@ -581,6 +581,24 @@ html[data-kb="open"] .tabbar { display: none; }
   white-space: nowrap;
 }
 .ask-starters .chip.big { line-height: 1.35; padding: 8px 14px; height: auto; }
+.otd { width: 100%; margin-top: 12px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.otd-day { background: var(--s1); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+.otd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.otd-when { font-size: 14px; min-width: 0; }
+.otd-head .btn { min-height: 44px; }
+.otd-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.otd-row {
+  width: 100%; min-height: 44px; padding: 6px 8px; border-radius: 10px; background: none; border: 1px solid transparent; color: var(--text);
+  display: flex; align-items: flex-start; gap: 10px; text-align: left; cursor: pointer; font-size: 14px; line-height: 1.4;
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.otd-row:hover, .otd-row:active { background: var(--s2); border-color: var(--line); }
+.otd-icon { flex: none; margin-top: 2px; color: var(--text-3); }
+.otd-text { display: flex; flex-direction: column; min-width: 0; }
+.otd-title { font-weight: 600; overflow-wrap: anywhere; }
+.otd-sub { color: var(--text-2); overflow-wrap: anywhere; }
+.otd-more { margin: 0 8px 2px; }
+.otd-all { align-self: center; min-height: 44px; }
 
 .due-banner { flex: none; display: flex; align-items: center; gap: 6px; margin: 2px 12px 4px; padding: 6px 8px 6px 14px; background: linear-gradient(90deg, rgba(240, 154, 89, 0.16), rgba(230, 190, 106, 0.12)); border: 1px solid rgba(240, 154, 89, 0.35); border-radius: 16px; }
 .due-dot { width: 9px; height: 9px; border-radius: 50%; background: #f09a59; box-shadow: 0 0 10px #f09a59; flex: none; }

@@ -155,6 +155,26 @@ export interface TimelineEntry extends LogEntry {
   nodeKind: string;
 }
 
+/** One earlier date with what happened on it: log entries dated that day, and nodes added that day. */
+export interface OnThisDayGroup {
+  /** YYYY-MM-DD */
+  date: string;
+  /** "A week ago", "3 months ago", "2 years ago". */
+  label: string;
+  entries: TimelineEntry[];
+  /** Areas and groups are left out. */
+  nodes: GraphNode[];
+  /** True when there was more that day than is listed. */
+  more: boolean;
+}
+
+export interface OnThisDay {
+  /** The day it was asked for. */
+  date: string;
+  /** Only dates with something on them, nearest first. */
+  groups: OnThisDayGroup[];
+}
+
 export interface Meta {
   kinds: { kind: string; count: number }[];
   linkTypes: { type: string; count: number }[];

@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { Change, Op, Status } from '../../shared/types.ts';
 import type { AppContext } from '../context.ts';
+import { onThisDay } from '../onthisday.ts';
 import { StorageError } from '../storage/types.ts';
 import { addDays, checkDate, localDate } from '../storage/util.ts';
 
@@ -96,6 +97,9 @@ export function graphRoutes(ctx: AppContext): Hono {
   app.get('/api/timeline', async (c) =>
     c.json(await storage.timeline({ from: dateParam(c, 'from'), to: dateParam(c, 'to'), nodeId: textParam(c, 'nodeId'), limit: intParam(c, 'limit', 1, 2000) })),
   );
+
+  // The page sends its own date, so a phone in another time zone sees its own "today".
+  app.get('/api/on-this-day', async (c) => c.json(await onThisDay(storage, dateParam(c, 'date') ?? localDate(new Date()))));
 
   // ---------------------------------------------------------------- changes
 
