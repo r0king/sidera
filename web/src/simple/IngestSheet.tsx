@@ -1,5 +1,5 @@
 // The "+" sheet: paste text or pick a file (PDF, Word, text, Markdown) and send it to be read. A short line goes to quick capture.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, isCode } from '../api.ts';
 import { goView, proposalChanged } from '../actions.ts';
 import { FILE_ACCEPT, FILE_KINDS, readPickedFile } from '../files.ts';
@@ -14,7 +14,7 @@ function isShortLine(text: string): boolean {
   return t.length > 0 && t.length <= LINE_MAX && !/[\r\n]/.test(t);
 }
 
-export function IngestSheet({ onClose, initialText = '' }: { onClose: () => void; initialText?: string }) {
+export function IngestSheet({ onClose, initialText = '', focusText = false }: { onClose: () => void; initialText?: string; focusText?: boolean }) {
   const settingsVersion = useApp((s) => s.settingsVersion);
   const settings = useAsync(() => api.aiSettings(), [settingsVersion]);
   const [text, setText] = useState(initialText);
@@ -24,6 +24,11 @@ export function IngestSheet({ onClose, initialText = '' }: { onClose: () => void
   const [err, setErr] = useState<string | null>(null);
   const [noProvider, setNoProvider] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Runs after the sheet has focused itself, so the cursor ends up in the box, ready to type.
+  useEffect(() => {
+    if (focusText) box.current?.focus({ preventScroll: true });
+  }, [focusText]);
 
   const trimmed = text.trim();
   const route: 'capture' | 'ingest' = !file && isShortLine(text) ? 'capture' : 'ingest';
@@ -64,6 +69,7 @@ export function IngestSheet({ onClose, initialText = '' }: { onClose: () => void
     <Sheet title="Add text" onClose={onClose} testid="ingest-sheet" tall>
       <div className="stack">
         <textarea
+          ref={box}
           id="ingest-input"
           data-testid="ingest-input"
           className="ingest-input"

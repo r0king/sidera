@@ -95,6 +95,8 @@ Tools: `graph_overview`, `search`, `get_node`, `neighbours`, `find_path`, `timel
 
 With the page installed as an app on Android, Sidera appears in the Share menu. Sharing text or a link opens the "Add" sheet filled in. (iOS does not support this for installed web apps.)
 
+Long-press the Sidera icon on the home screen for shortcuts: **Add** opens the Add sheet empty with the cursor in the box (a short line becomes a quick capture), and **Talk** and **Inbox** open those tabs. Add and Share always open in Simple mode for that visit, even if you normally use Full. A phone only picks up new shortcuts when the app is reinstalled or Chrome refreshes it, which can take a day.
+
 ## Backups
 
 A backup runs a minute after start and then daily, into `data/backups/<date>/`, and the last 14 days are kept. Each one holds the database copy plus plain-text files (`nodes.jsonl`, `links.jsonl`, `entries.jsonl`, `sources.jsonl`, `citations.jsonl`, `changes.jsonl`, `docs.jsonl`) that can be read without Sidera.

@@ -7,7 +7,7 @@ import { GraphTab } from './GraphTab.tsx';
 import { InboxTab, useInboxCount } from './InboxTab.tsx';
 import { MoreTab } from './MoreTab.tsx';
 import { IngestSheet } from './IngestSheet.tsx';
-import { applyInitialUrl, clearShared, goTab, sharedAtLoad, TABS, useNav, type Tab } from './nav.ts';
+import { addAtLoad, applyInitialUrl, clearShared, goTab, sharedAtLoad, TABS, useNav, type Tab } from './nav.ts';
 import { NodeCard } from './NodeCard.tsx';
 import { Icon, PATHS } from './parts.tsx';
 import { TalkTab } from './TalkTab.tsx';
@@ -61,7 +61,8 @@ export function SimpleApp() {
   const selectedId = useApp((s) => s.selectedId);
   const nodeCardId = useApp((s) => s.nodeCardId);
   // Something shared to Sidera from another app opens the add sheet, ready to send.
-  const [shared, setShared] = useState<string | null>(() => sharedAtLoad());
+  // The Add shortcut on the home screen (?add=1) opens it empty, with the cursor in the box.
+  const [shared, setShared] = useState<string | null>(() => sharedAtLoad() ?? (addAtLoad() ? '' : null));
 
   useEffect(() => {
     const stop = watchRuns();
@@ -123,6 +124,7 @@ export function SimpleApp() {
       {shared !== null && (
         <IngestSheet
           initialText={shared}
+          focusText={shared === ''}
           onClose={() => {
             clearShared();
             setShared(null);

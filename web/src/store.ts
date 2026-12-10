@@ -214,6 +214,14 @@ function writePref(key: string, val: string) {
 }
 
 function readUiMode(): UiMode {
+  // The Add shortcut (?add=1) and the Share menu (?share=1) open the add sheet, which lives in Simple mode.
+  // This visit opens in Simple; the saved choice is left as it is.
+  try {
+    const p = new URLSearchParams(location.search);
+    if (p.get('add') === '1' || p.get('share') === '1') return 'simple';
+  } catch {
+    /* no address (tests) */
+  }
   const v = readPref(UI_KEY);
   return v === 'full' || v === 'simple' ? v : 'simple';
 }

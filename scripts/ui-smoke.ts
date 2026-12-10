@@ -1968,6 +1968,33 @@ async function main() {
         if (new URL(pg.url()).searchParams.has('share')) throw new Error('the share parameters are still in the address');
       });
 
+      // The Add shortcut on the home screen (manifest shortcuts, "/?add=1") opens the add sheet empty, with the cursor in the box.
+      await pstep('add-shortcut', async () => {
+        if (!MOCK) return;
+        await pg.goto(`${BASE}/?add=1`, { waitUntil: 'load' });
+        await psee('[data-testid="ingest-sheet"]', 'the add sheet from the shortcut');
+        const box = pg.locator('[data-testid="ingest-input"]');
+        if ((await box.inputValue()) !== '') throw new Error('the add sheet is not empty');
+        await pg.waitForFunction("document.activeElement && document.activeElement.id === 'ingest-input'", undefined, { timeout: 4000 }).catch(() => {
+          throw new Error('the cursor is not in the text box');
+        });
+        await pg.keyboard.type('Bought milk');
+        if ((await box.inputValue()) !== 'Bought milk') throw new Error('typing straight away did not reach the box');
+        const route = await pg.locator('[data-testid="composer-hint"]').getAttribute('data-route');
+        if (route !== 'capture') throw new Error(`a short line is routed to ${route}, not quick capture`);
+        await pg.keyboard.press('Escape');
+        await pg.waitForFunction("!document.querySelector('[data-testid=\"ingest-sheet\"]')", undefined, { timeout: 4000 });
+        if (new URL(pg.url()).searchParams.has('add')) throw new Error('?add=1 is still in the address, so a reload would open the sheet again');
+        // Someone who uses Full mode on the phone still gets the sheet from the shortcut, and keeps Full as their choice.
+        await pg.evaluate("localStorage.setItem('sidera.ui', 'full')");
+        await pg.goto(`${BASE}/?add=1`, { waitUntil: 'load' });
+        await psee('[data-testid="ingest-sheet"]', 'the add sheet from the shortcut while Full mode is saved');
+        const saved = await pg.evaluate("localStorage.getItem('sidera.ui')");
+        if (saved !== 'full') throw new Error(`the saved mode changed to ${String(saved)}`);
+        await pg.keyboard.press('Escape');
+        await pg.evaluate("localStorage.setItem('sidera.ui', 'simple')");
+      });
+
       await pstep('no-overflow-360', async () => {
         await pg.setViewportSize({ width: 360, height: 740 });
         for (const q of ['talk', 'inbox', 'graph', 'more', 'more&view=schedule', 'more&view=digest', 'more&view=timeline', 'more&view=history']) {
@@ -2012,7 +2039,7 @@ async function main() {
         if (!m.theme_color || !m.background_color) throw new Error('the manifest has no theme or background colour');
         const sizes = m.icons.map((i) => `${i.sizes}${i.purpose ? ' ' + i.purpose : ''}`);
         for (const want of ['192x192 any', '512x512 any', '512x512 maskable']) if (!sizes.includes(want)) throw new Error(`the manifest has no ${want} icon (has ${sizes.join(', ')})`);
-        const urls = ['/?tab=talk', '/?tab=inbox'];
+        const urls = ['/?add=1', '/?tab=talk', '/?tab=inbox'];
         for (const u of urls) if (!m.shortcuts.some((s) => s.url === u)) throw new Error(`no shortcut for ${u}`);
         const files = [...m.icons.map((i) => i.src), '/icons/apple-touch-icon-180.png', '/icons/badge-96.png'];
         for (const f of files) {

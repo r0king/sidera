@@ -85,7 +85,6 @@ export function applyUrl(href: string) {
   else if (p.tab || p.more) goTab(p.tab ?? 'more', p.more);
 }
 
-/** The first load: an address with ?run= starts that talk. */
 /**
  * Text another app shared to Sidera (the phone's Share menu), which arrives as ?share=1&title=&text=&url=.
  * Read-only: the sheet it opens calls clearShared() when it closes.
@@ -102,16 +101,23 @@ export function sharedAtLoad(search = typeof location === 'undefined' ? '' : loc
   return parts.length ? parts.join('\n').slice(0, 20000) : null;
 }
 
+/** True when the page was opened as "/?add=1": the Add shortcut on the phone's home screen, which opens the add sheet empty. */
+export function addAtLoad(search = typeof location === 'undefined' ? '' : location.search): boolean {
+  return new URLSearchParams(search).get('add') === '1';
+}
+
+/** Takes ?share=… and ?add=1 out of the address once the add sheet closes, so a reload does not open it again. */
 export function clearShared() {
   try {
     const u = new URL(location.href);
-    for (const k of ['share', 'title', 'text', 'url']) u.searchParams.delete(k);
+    for (const k of ['share', 'title', 'text', 'url', 'add']) u.searchParams.delete(k);
     history.replaceState(null, '', u);
   } catch {
     /* the address bar is cosmetic */
   }
 }
 
+/** The first load: an address with ?run= starts that talk. */
 export function applyInitialUrl() {
   const p = parse(location.search);
   if (p.run) startRun(p.run);

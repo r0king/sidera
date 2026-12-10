@@ -5,7 +5,7 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 
 ## Backlog
 
-- [ ] Quick capture from the phone home screen: an app shortcut (manifest `shortcuts`) that opens straight into Add
+- [x] Quick capture from the phone home screen: an app shortcut (manifest `shortcuts`) that opens straight into Add
 - [ ] "On this day": the Talk tab shows nodes and log entries from the same date in earlier weeks and months
 - [ ] Stale things: a card listing open tasks and issues untouched for 14+ days, with Done / Snooze / Drop
 - [ ] Search from anywhere: a `/` or Ctrl+K command palette for nodes and actions on desktop
@@ -17,9 +17,11 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - [ ] Hide "Sort into groups" until an area or group has 15+ direct nodes (less noise)
 - [ ] Undo toast after accepting a proposal ("Added 12 things. Undo")
 - [ ] Offline-friendly Add: if the server is unreachable, keep the text on the phone and send it when it is back
+- [ ] Make the UI smoke test steady: `ingest-to-review` sometimes misses the short "Reading" card (the mock moves on after 3 polls), which also fails `accept-and-undo-in-feed`; `3d-click-node` fails now and then too
 - [ ] Classic / Constellation map look switch *(ask)*
 - [ ] Read-only share link for one area *(ask: this is the "sharing" phase)*
 
 ## Log
 
 - 2026-12-10: Auto-start and watchdog. Sidera starts at Windows sign-in and comes back within about a minute if it stops (`scripts/autostart.ps1`, `scripts/keep-running.ps1`).
+- 2026-12-10: Add shortcut. Long-press the home-screen icon, tap Add, and the Add sheet opens empty with the cursor in the box (`/?add=1`). Add and Share now open in Simple mode for that visit even when Full is saved.
