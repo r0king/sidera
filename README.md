@@ -16,6 +16,10 @@ Then open http://localhost:4680. The server listens on this machine only.
 
 The page opens in **Simple** mode: one box to write, paste or ask, and a feed of what needs your attention. The **Simple | Full** switch at the top opens the full workspace with the map, the node panel and every view.
 
+## Keep it running
+
+`powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 install` adds a Windows scheduled task, "Sidera", that starts the server when you sign in and restarts it within about a minute if it stops. `status` and `remove` do what they say. The watchdog writes to `data/keep-running.log`.
+
 ## Open it from your other devices
 
 The server never listens on the network itself. Tailscale forwards port 4680 to it, for devices on your tailnet only:
