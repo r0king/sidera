@@ -124,6 +124,9 @@ export const api = {
   stale: () => get<'GET /api/stale'>('/api/stale'),
   snooze: (id: string, days?: number) =>
     request<Res<'POST /api/stale/:id/snooze'>>('POST', `/api/stale/${enc(id)}/snooze`, { days } satisfies Body<'POST /api/stale/:id/snooze'>),
+  duplicates: () => get<'GET /api/duplicates'>('/api/duplicates'),
+  notSame: (a: string, b: string) => request<Res<'POST /api/duplicates/:a/:b/not-same'>>('POST', `/api/duplicates/${enc(a)}/${enc(b)}/not-same`),
+  undoNotSame: (a: string, b: string) => request<Res<'DELETE /api/duplicates/:a/:b/not-same'>>('DELETE', `/api/duplicates/${enc(a)}/${enc(b)}/not-same`),
   unsnooze: (id: string) => request<Res<'DELETE /api/stale/:id/snooze'>>('DELETE', `/api/stale/${enc(id)}/snooze`),
   applyChange: (summary: string, ops: Op[]) =>
     request<Res<'POST /api/changes'>>('POST', '/api/changes', { summary, ops } satisfies Body<'POST /api/changes'>),

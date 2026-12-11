@@ -612,6 +612,12 @@ html[data-kb="open"] .tabbar { display: none; }
 .stale-open:hover, .stale-open:active { background: var(--s2); border-color: var(--line); }
 .stale-actions { display: flex; gap: 6px; flex: none; margin-left: auto; }
 .stale-all { align-self: center; min-height: 44px; }
+.dup-pair { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.dup-pair:last-child { border-bottom: 0; }
+.dup-why { padding: 0 8px; }
+.dup-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dup-side .btn { flex: none; margin-left: auto; }
+.dup-foot { display: flex; justify-content: flex-end; }
 
 .due-banner { flex: none; display: flex; align-items: center; gap: 6px; margin: 2px 12px 4px; padding: 6px 8px 6px 14px; background: linear-gradient(90deg, rgba(240, 154, 89, 0.16), rgba(230, 190, 106, 0.12)); border: 1px solid rgba(240, 154, 89, 0.35); border-radius: 16px; }
 .due-dot { width: 9px; height: 9px; border-radius: 50%; background: #f09a59; box-shadow: 0 0 10px #f09a59; flex: none; }

@@ -9,7 +9,8 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - [x] "On this day": the Talk tab shows nodes and log entries from the same date in earlier weeks and months
 - [x] Stale things: a card listing open tasks and issues untouched for 14+ days, with Done / Snooze / Drop
 - [x] Search from anywhere: a `/` or Ctrl+K command palette for nodes and actions on desktop
-- [ ] Graph health: a card that lists likely duplicate nodes (same or very similar titles) and offers to merge
+- [x] Graph health: a card that lists likely duplicate nodes (same or very similar titles) and offers to merge
+- [ ] Graph health, next step: also spot duplicates by meaning (search similarity of notes), not only by name, and let a person with several copies merge them all in one tap
 - [ ] MCP: a `recent_changes` tool and a `get_source_excerpt` tool so other AI tools can see what changed and quote sources
 - [ ] Export one area (or the whole graph) as Markdown or JSON from the node card
 - [ ] Weekly "what moved" summary in the digest: nodes added, tasks closed, links made, per area
@@ -28,3 +29,4 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - 2026-12-11: On this day. The empty Talk screen lists log entries and new nodes from the same date 1 to 3 weeks, 1 to 11 months and 1 to 10 years ago, with Talk about it per day (`GET /api/on-this-day`, `server/onthisday.ts`).
 - 2026-12-11: Gone quiet. The Inbox lists open tasks and issues with no edit, log entry or link for 14 days, with Done, Snooze (14 days, not a graph change) and Drop, each with Undo (`GET /api/stale`, `server/stale.ts`).
 - 2026-12-11: Command palette. Ctrl+K anywhere (or / in Simple, or the rail's Search button) opens one box that finds a node or runs an action (Add, go to a tab or view, New node, 2D/3D, focus, Undo, switch mode), with arrow keys, Enter and Esc (`web/src/CommandPalette.tsx`, matching in `web/src/paletteMatch.ts`).
+- 2026-12-11: Maybe the same. The Inbox lists pairs of nodes that look like one thing saved twice (same name, same words in another order or plural, or one letter apart), with Keep this (a normal merge, undoable) and Not the same (hides the pair) (`GET /api/duplicates`, `server/duplicates.ts`). Only the first slice: it does not yet compare notes or meaning, and does not offer to merge more than two at once.

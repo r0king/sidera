@@ -2,7 +2,7 @@
 // All bodies are JSON. Failures return ApiError (see types.ts) with a 4xx/5xx status.
 // The server listens on 127.0.0.1 only.
 import type {
-  AiProfile, AiSettings, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
+  AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
   Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView,
 } from './types.ts';
@@ -54,6 +54,17 @@ export interface GraphApi {
   'POST /api/stale/:id/snooze': { body: { days?: number }; response: StaleSnooze };
   /** Ends a snooze early. */
   'DELETE /api/stale/:id/snooze': { response: { ok: true } };
+
+  /**
+   * Pairs of nodes that look like the same thing saved twice (same name, or a word order, plural or
+   * one-letter difference), at most 20, the suggested one to keep first. Areas are never listed, and
+   * pairs marked "not the same" are left out. Merging is the ordinary mergeNodes op.
+   */
+  'GET /api/duplicates': { response: DuplicateList };
+  /** Marks two nodes as "not the same". Not a graph change. */
+  'POST /api/duplicates/:a/:b/not-same': { response: DuplicateDismissal };
+  /** Takes the mark back. */
+  'DELETE /api/duplicates/:a/:b/not-same': { response: { ok: true } };
 
   /** Every edit the page makes itself goes through here, with actor 'user'. */
   'POST /api/changes': { body: { summary: string; ops: Op[] }; response: ApplyResult };

@@ -7,6 +7,7 @@ import { useApp } from '../store.ts';
 import { timeAgo } from '../ui.tsx';
 import { ActivityCard, DoneCard, EmptyCard, FailedCard, QuestionsCard, ReadingCard, ReviewCard } from './cards.tsx';
 import { goMore, startRun } from './nav.ts';
+import { DuplicatesCard } from './DuplicatesCard.tsx';
 import { StaleCard } from './StaleCard.tsx';
 import { TabHeader } from './parts.tsx';
 
@@ -65,6 +66,7 @@ export function InboxTab() {
           </div>
         ))}
         <StaleCard />
+        <DuplicatesCard />
         <ActivityCard />
       </div>
     </section>

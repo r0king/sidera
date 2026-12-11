@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 import type { Page, Route } from 'playwright-core';
 import type {
   AiProfile, AiProfileView, AppliedChange, CheckinRun, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest,
-  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing,
+  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing, DuplicateList, DuplicatePair, DuplicateDismissal,
   SearchHit, Series, Source, SourceSummary, StarterQuestions, Status, Subgraph, TimelineEntry,
 } from '../shared/types.ts';
 
@@ -172,6 +172,8 @@ const G = buildGraph();
 /** What the Inbox's "Gone quiet" card lists in the mock: a title and days untouched. */
 const STALE_TITLES: [string, number][] = [['Ship the side project', 61], ['Monthly budget review', 30], ['Physio exercises', 21], ['Weekly review', 15]];
 const byId = (id: string) => G.nodes.find((n) => n.id === id);
+/** What the Inbox's "Maybe the same" card lists in the mock: two titles, the first being the one to keep. */
+const DUP_TITLES: [string, string, DuplicatePair['why']][] = [['Weekly review', 'Monthly budget review', 'similar'], ['Sleep by 11', 'Sleep debt', 'similar'], ['Run a 10k', 'Morning walk', 'similar']];
 const ref = (n: GraphNode): NodeRef => ({ id: n.id, title: n.title, kind: n.kind, status: n.status });
 const titleId = (t: string) => G.nodes.find((n) => n.title === t)!.id;
 
@@ -333,7 +335,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { otdDates: [] as string[], stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string> }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -502,6 +504,26 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     state.stale.unsnoozed.push(seg[1]);
     return { body: { ok: true } };
   }
+  if (key === 'GET /duplicates') {
+    const out = new Set(state.dups.notSame.filter((id) => !state.dups.back.includes(id)));
+    const pairs: DuplicatePair[] = state.emptyMode
+      ? []
+      : DUP_TITLES.map(([k, o, why]) => {
+          const [a, b] = [byId(titleId(k))!, byId(titleId(o))!];
+          return { id: [a.id, b.id].sort().join('~'), why, nodes: [{ node: a, entries: 2 }, { node: b, entries: 0 }] } satisfies DuplicatePair;
+        }).filter((p) => !out.has(p.id) && !p.nodes.some((s) => s.node.id in state.dups.merged));
+    return { body: { total: pairs.length, dismissed: out.size, pairs } satisfies DuplicateList };
+  }
+  if (seg[0] === 'duplicates' && seg[3] === 'not-same') {
+    const id = [seg[1], seg[2]].sort().join('~');
+    if (method === 'POST') {
+      state.dups.notSame.push(id);
+      state.dups.back = state.dups.back.filter((x) => x !== id);
+      return { body: { id, at: iso(0) } satisfies DuplicateDismissal };
+    }
+    state.dups.back.push(id);
+    return { body: { ok: true } };
+  }
   if (key === 'GET /timeline') {
     const tl: TimelineEntry[] = [...G.entries].sort((a, b) => b.date.localeCompare(a.date)).map((e) => ({ ...e, nodeTitle: byId(e.nodeId)!.title, nodeKind: byId(e.nodeId)!.kind }));
     return { body: tl };
@@ -511,6 +533,7 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     const touched = ops.flatMap((o) => ('id' in o ? [o.id] : 'nodeId' in o ? [o.nodeId] : []));
     for (const o of ops) {
       if (o.op === 'updateNode' && (o.patch.status === 'done' || o.patch.status === 'rejected')) state.stale.closed[o.id] = o.patch.status;
+      if (o.op === 'mergeNodes') state.dups.merged[o.removeId] = o.keepId;
       if (o.op === 'updateNode' && o.patch.hiddenFrom) {
         byId(o.id)!.hiddenFrom = [...o.patch.hiddenFrom].sort();
         state.markWrites++;
@@ -1034,6 +1057,48 @@ async function main() {
         await page.waitForTimeout(250);
         // Put the mock back for later steps.
         state.stale = { snoozed: [], unsnoozed: [], closed: {} };
+      });
+
+      await step('duplicates', async () => {
+        await tabTo('inbox');
+        await see('[data-testid="dup-card"]', 'the Maybe the same card in the Inbox');
+        const pairs = page.locator('[data-testid="dup-pair"]');
+        if ((await pairs.count()) !== 2) throw new Error(`${await pairs.count()} pairs show before "Show more", expected 2`);
+        const first = (await pairs.first().innerText()).replace(/\s+/g, ' ');
+        if (!/Similar names.*Weekly review.*2 log entries.*Monthly budget review/.test(first)) throw new Error(`the first pair reads "${first}"`);
+        await page.locator('[data-testid="dup-all"]').click();
+        if ((await pairs.count()) !== 3) throw new Error('Show more did not show the third pair');
+        await page.locator('[data-testid="dup-card"]').scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        await shot('inbox-duplicates');
+
+        // Not the same, then Undo from the toast.
+        const sleepId = [titleId('Sleep by 11'), titleId('Sleep debt')].sort().join('~');
+        await page.locator(`[data-testid="dup-pair"][data-id="${sleepId}"] [data-testid="dup-not-same"]`).click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="dup-pair"][data-id="${sleepId}"]')`, undefined, { timeout: 5000 });
+        if (!state.dups.notSame.includes(sleepId)) throw new Error('Not the same did not reach the server');
+        await page.locator('.toast').last().getByRole('button', { name: 'Undo' }).click();
+        await see(`[data-testid="dup-pair"][data-id="${sleepId}"]`, 'the pair back after Undo on Not the same');
+        if (!state.dups.back.includes(sleepId)) throw new Error('Undo did not take the mark back');
+
+        // Keep this merges the other node into the kept one.
+        const run = titleId('Run a 10k');
+        const walk = titleId('Morning walk');
+        const walkPair = [run, walk].sort().join('~');
+        await page.locator(`[data-testid="dup-pair"][data-id="${walkPair}"] [data-testid="dup-side"][data-id="${run}"] [data-testid="dup-keep"]`).click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="dup-pair"][data-id="${walkPair}"]')`, undefined, { timeout: 5000 });
+        if (state.dups.merged[walk] !== run) throw new Error(`the merge sent was ${JSON.stringify(state.dups.merged)}`);
+        const toast = await page.locator('.toast').last().innerText();
+        if (!toast.includes('Merged "Morning walk" into "Run a 10k"')) throw new Error(`the toast reads "${toast}"`);
+
+        // A title opens the node card.
+        await page.locator(`[data-testid="dup-side"][data-id="${titleId('Weekly review')}"] .stale-open`).first().click();
+        await see('[data-testid="node-card"] h2', 'the node card from a Maybe the same row');
+        const title = await page.locator('[data-testid="node-card"] h2').innerText();
+        if (title !== 'Weekly review') throw new Error(`the row opened "${title}"`);
+        await page.locator('[data-testid="sheet-close"]').click();
+        await page.waitForTimeout(250);
+        state.dups = { notSame: [], back: [], merged: {} };
       });
 
       await step('talk-desktop', async () => {
@@ -1820,6 +1885,16 @@ async function main() {
         await bigEnough('[data-testid="stale-done"], [data-testid="stale-snooze"], [data-testid="stale-drop"], [data-testid="stale-all"], .stale-open', 'a Gone quiet control');
         await pg.waitForTimeout(300);
         await pshot('inbox-stale');
+      });
+
+      await pstep('duplicates', async () => {
+        await ptab('inbox');
+        await psee('[data-testid="dup-card"]', 'the Maybe the same card');
+        await pg.locator('[data-testid="dup-card"]').scrollIntoViewIfNeeded();
+        await noSideways('the Maybe the same card');
+        await bigEnough('[data-testid="dup-keep"], [data-testid="dup-not-same"], [data-testid="dup-all"], [data-testid="dup-card"] .stale-open', 'a Maybe the same control');
+        await pg.waitForTimeout(300);
+        await pshot('inbox-duplicates');
       });
 
       await pstep('graph', async () => {

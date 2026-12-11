@@ -5,6 +5,7 @@ import type { Context } from 'hono';
 import type { Change, Op, Status } from '../../shared/types.ts';
 import type { AppContext } from '../context.ts';
 import { onThisDay } from '../onthisday.ts';
+import { dismissPair, likelyDuplicates, undismissPair } from '../duplicates.ts';
 import { snooze, staleThings, unsnooze } from '../stale.ts';
 import { StorageError } from '../storage/types.ts';
 import { addDays, checkDate, localDate } from '../storage/util.ts';
@@ -111,6 +112,15 @@ export function graphRoutes(ctx: AppContext): Hono {
 
   app.delete('/api/stale/:id/snooze', async (c) => {
     await unsnooze(storage, c.req.param('id'));
+    return c.json({ ok: true as const });
+  });
+
+  app.get('/api/duplicates', async (c) => c.json(await likelyDuplicates(storage)));
+
+  app.post('/api/duplicates/:a/:b/not-same', async (c) => c.json(await dismissPair(storage, c.req.param('a'), c.req.param('b'))));
+
+  app.delete('/api/duplicates/:a/:b/not-same', async (c) => {
+    await undismissPair(storage, c.req.param('a'), c.req.param('b'));
     return c.json({ ok: true as const });
   });
 

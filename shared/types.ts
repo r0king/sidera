@@ -195,6 +195,37 @@ export interface StaleList {
   items: StaleThing[];
 }
 
+/** One node of a likely-duplicate pair, with how much hangs off it. */
+export interface DuplicateSide {
+  node: GraphNode;
+  /** Log entries on the node. Links are `node.degree`. */
+  entries: number;
+}
+
+/** Two nodes that look like the same thing saved twice. */
+export interface DuplicatePair {
+  /** The two node ids, sorted, joined with "~". Stable, so a pair can be marked "not the same". */
+  id: string;
+  /** "same": the names match once case, accents and punctuation are ignored. "similar": a word order, plural or one-letter difference. */
+  why: 'same' | 'similar';
+  /** The suggested one to keep comes first: more links and log entries, then the older one. */
+  nodes: [DuplicateSide, DuplicateSide];
+}
+
+export interface DuplicateList {
+  /** How many pairs there are in all; `pairs` may hold fewer. */
+  total: number;
+  /** How many pairs were marked "not the same", and so are left out. */
+  dismissed: number;
+  pairs: DuplicatePair[];
+}
+
+/** A pair marked "not the same". Not part of the graph or History. */
+export interface DuplicateDismissal {
+  id: string;
+  at: string;
+}
+
 /** Hides one node from the stale list until `until` (ISO timestamp). Not part of the graph or History. */
 export interface StaleSnooze {
   nodeId: string;
