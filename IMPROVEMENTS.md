@@ -7,7 +7,7 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 
 - [x] Quick capture from the phone home screen: an app shortcut (manifest `shortcuts`) that opens straight into Add
 - [x] "On this day": the Talk tab shows nodes and log entries from the same date in earlier weeks and months
-- [ ] Stale things: a card listing open tasks and issues untouched for 14+ days, with Done / Snooze / Drop
+- [x] Stale things: a card listing open tasks and issues untouched for 14+ days, with Done / Snooze / Drop
 - [ ] Search from anywhere: a `/` or Ctrl+K command palette for nodes and actions on desktop
 - [ ] Graph health: a card that lists likely duplicate nodes (same or very similar titles) and offers to merge
 - [ ] MCP: a `recent_changes` tool and a `get_source_excerpt` tool so other AI tools can see what changed and quote sources
@@ -26,3 +26,4 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - 2026-12-10: Auto-start and watchdog. Sidera starts at Windows sign-in and comes back within about a minute if it stops (`scripts/autostart.ps1`, `scripts/keep-running.ps1`).
 - 2026-12-10: Add shortcut. Long-press the home-screen icon, tap Add, and the Add sheet opens empty with the cursor in the box (`/?add=1`). Add and Share now open in Simple mode for that visit even when Full is saved.
 - 2026-12-11: On this day. The empty Talk screen lists log entries and new nodes from the same date 1 to 3 weeks, 1 to 11 months and 1 to 10 years ago, with Talk about it per day (`GET /api/on-this-day`, `server/onthisday.ts`).
+- 2026-12-11: Gone quiet. The Inbox lists open tasks and issues with no edit, log entry or link for 14 days, with Done, Snooze (14 days, not a graph change) and Drop, each with Undo (`GET /api/stale`, `server/stale.ts`).

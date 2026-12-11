@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 import type { Page, Route } from 'playwright-core';
 import type {
   AiProfile, AiProfileView, AppliedChange, CheckinRun, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest,
-  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, PathResult, Proposal, ProposalItem, ProposalSummary,
+  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing,
   SearchHit, Series, Source, SourceSummary, StarterQuestions, Status, Subgraph, TimelineEntry,
 } from '../shared/types.ts';
 
@@ -64,7 +64,7 @@ const REST: [string, string, number, Status | null, string][] = [
   ['Ship the side project', 'project', 1, 'active', 'Public beta by the end of the quarter.'],
   ['Weekly review', 'practice', 1, 'active', 'Fridays, 30 minutes.'],
   ['Quarterly planning', 'event', 1, null, ''],
-  ['Hire a contractor', 'project', 1, 'paused', 'Waiting on budget.'],
+  ['Hire a sideProject', 'project', 1, 'paused', 'Waiting on budget.'],
   ['The Thinker (B dominant)', 'profile', 2, null, 'A wildcard, hidden E, from the 5-question quiz.'],
   ['Logic-first', 'trait', 2, null, 'Humor as a byproduct, not performance.'],
   ['Social battery', 'trait', 2, null, 'Interaction drains a fixed charge.'],
@@ -107,7 +107,7 @@ const EXTRA_LINKS: [string, string, string][] = [
   ['Run a 10k', 'SUPPORTS', 'Sleep by 11'],
   ['Journaling', 'SUPPORTS', 'Seeing it in yourself and others'],
   ['Weekly review', 'SUPPORTS', 'Ship the side project'],
-  ['Hire a contractor', 'SUPPORTS', 'Ship the side project'],
+  ['Hire a sideProject', 'SUPPORTS', 'Ship the side project'],
   ['Call Mum on Sundays', 'RELATES_TO', 'Sam (brother)'],
   ['Monthly budget review', 'SUPPORTS', 'Emergency fund'],
   ['Physio exercises', 'SUPPORTS', 'Run a 10k'],
@@ -169,6 +169,8 @@ function recomputeHidden(nodes: GraphNode[]) {
 }
 
 const G = buildGraph();
+/** What the Inbox's "Gone quiet" card lists in the mock: a title and days untouched. */
+const STALE_TITLES: [string, number][] = [['Ship the side project', 61], ['Monthly budget review', 30], ['Physio exercises', 21], ['Weekly review', 15]];
 const byId = (id: string) => G.nodes.find((n) => n.id === id);
 const ref = (n: GraphNode): NodeRef => ({ id: n.id, title: n.title, kind: n.kind, status: n.status });
 const titleId = (t: string) => G.nodes.find((n) => n.title === t)!.id;
@@ -331,7 +333,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { otdDates: [] as string[], schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { otdDates: [] as string[], stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -484,6 +486,22 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     ];
     return { body: { date: dayOffset(0), groups } satisfies OnThisDay };
   }
+  if (key === 'GET /stale') {
+    const gone = new Set([...state.stale.snoozed.filter((id) => !state.stale.unsnoozed.includes(id)), ...Object.keys(state.stale.closed)]);
+    const items: StaleThing[] = state.emptyMode
+      ? []
+      : STALE_TITLES.map(([t, days]) => ({ node: byId(titleId(t))!, lastTouched: iso(days), idleDays: days })).filter((s) => !gone.has(s.node.id));
+    return { body: { days: 14, total: items.length, snoozed: gone.size, items } satisfies StaleList };
+  }
+  if (method === 'POST' && seg[0] === 'stale' && seg[2] === 'snooze') {
+    state.stale.snoozed.push(seg[1]);
+    state.stale.unsnoozed = state.stale.unsnoozed.filter((id) => id !== seg[1]);
+    return { body: { nodeId: seg[1], until: iso(-14) } satisfies StaleSnooze };
+  }
+  if (method === 'DELETE' && seg[0] === 'stale' && seg[2] === 'snooze') {
+    state.stale.unsnoozed.push(seg[1]);
+    return { body: { ok: true } };
+  }
   if (key === 'GET /timeline') {
     const tl: TimelineEntry[] = [...G.entries].sort((a, b) => b.date.localeCompare(a.date)).map((e) => ({ ...e, nodeTitle: byId(e.nodeId)!.title, nodeKind: byId(e.nodeId)!.kind }));
     return { body: tl };
@@ -492,6 +510,7 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     const ops = (body as { ops: Op[] }).ops;
     const touched = ops.flatMap((o) => ('id' in o ? [o.id] : 'nodeId' in o ? [o.nodeId] : []));
     for (const o of ops) {
+      if (o.op === 'updateNode' && (o.patch.status === 'done' || o.patch.status === 'rejected')) state.stale.closed[o.id] = o.patch.status;
       if (o.op === 'updateNode' && o.patch.hiddenFrom) {
         byId(o.id)!.hiddenFrom = [...o.patch.hiddenFrom].sort();
         state.markWrites++;
@@ -973,6 +992,48 @@ async function main() {
         }
         await page.locator('[data-testid="new-talk"]').click();
         await see('[data-testid="chip-whatsnew"]', 'the empty Talk screen again after New talk');
+      });
+
+      await step('stale-things', async () => {
+        await tabTo('inbox');
+        await see('[data-testid="stale-card"]', 'the Gone quiet card in the Inbox');
+        const rows = page.locator('[data-testid="stale-row"]');
+        if ((await rows.count()) !== 3) throw new Error(`${await rows.count()} rows show before "Show more", expected 3`);
+        const first = await rows.first().innerText();
+        if (!first.includes('Ship the side project') || !/nothing new for 2 months/.test(first)) throw new Error(`the first row reads "${first.replace(/\s+/g, ' ')}"`);
+        await page.locator('[data-testid="stale-all"]').click();
+        if ((await rows.count()) !== 4) throw new Error('Show more did not show the fourth row');
+        await page.locator('[data-testid="stale-card"]').scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        await shot('inbox-stale');
+
+        // Snooze, then Undo from the toast.
+        const sideProject = titleId('Ship the side project');
+        await page.locator(`[data-testid="stale-row"][data-id="${sideProject}"] [data-testid="stale-snooze"]`).click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="stale-row"][data-id="${sideProject}"]')`, undefined, { timeout: 5000 });
+        if (!state.stale.snoozed.includes(sideProject)) throw new Error('Snooze did not reach the server');
+        await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+        await see(`[data-testid="stale-row"][data-id="${sideProject}"]`, 'the row back after Undo on the snooze');
+        if (!state.stale.unsnoozed.includes(sideProject)) throw new Error('Undo did not end the snooze');
+
+        // Done and Drop are status changes.
+        const budget = titleId('Monthly budget review');
+        await page.locator(`[data-testid="stale-row"][data-id="${budget}"] [data-testid="stale-done"]`).click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="stale-row"][data-id="${budget}"]')`, undefined, { timeout: 5000 });
+        const physio = titleId('Physio exercises');
+        await page.locator(`[data-testid="stale-row"][data-id="${physio}"] [data-testid="stale-drop"]`).click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="stale-row"][data-id="${physio}"]')`, undefined, { timeout: 5000 });
+        if (state.stale.closed[budget] !== 'done' || state.stale.closed[physio] !== 'rejected') throw new Error(`the status changes sent were ${JSON.stringify(state.stale.closed)}`);
+
+        // The title opens the node card.
+        await page.locator(`[data-testid="stale-row"][data-id="${sideProject}"] .stale-open`).click();
+        await see('[data-testid="node-card"] h2', 'the node card from a Gone quiet row');
+        const title = await page.locator('[data-testid="node-card"] h2').innerText();
+        if (title !== 'Ship the side project') throw new Error(`the row opened "${title}"`);
+        await page.locator('[data-testid="sheet-close"]').click();
+        await page.waitForTimeout(250);
+        // Put the mock back for later steps.
+        state.stale = { snoozed: [], unsnoozed: [], closed: {} };
       });
 
       await step('talk-desktop', async () => {
@@ -1672,6 +1733,16 @@ async function main() {
         await bigEnough('[data-card="review"] .checklist label', 'a checklist row');
         await pg.waitForTimeout(300);
         await pshot('inbox-checklist');
+      });
+
+      await pstep('stale-things', async () => {
+        await ptab('inbox');
+        await psee('[data-testid="stale-card"]', 'the Gone quiet card');
+        await pg.locator('[data-testid="stale-card"]').scrollIntoViewIfNeeded();
+        await noSideways('the Gone quiet card');
+        await bigEnough('[data-testid="stale-done"], [data-testid="stale-snooze"], [data-testid="stale-drop"], [data-testid="stale-all"], .stale-open', 'a Gone quiet control');
+        await pg.waitForTimeout(300);
+        await pshot('inbox-stale');
       });
 
       await pstep('graph', async () => {

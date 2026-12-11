@@ -7,6 +7,7 @@ import { useApp } from '../store.ts';
 import { timeAgo } from '../ui.tsx';
 import { ActivityCard, DoneCard, EmptyCard, FailedCard, QuestionsCard, ReadingCard, ReviewCard } from './cards.tsx';
 import { goMore, startRun } from './nav.ts';
+import { StaleCard } from './StaleCard.tsx';
 import { TabHeader } from './parts.tsx';
 
 const DAY = 86400000;
@@ -63,6 +64,7 @@ export function InboxTab() {
             {it.node}
           </div>
         ))}
+        <StaleCard />
         <ActivityCard />
       </div>
     </section>

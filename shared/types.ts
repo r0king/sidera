@@ -175,6 +175,32 @@ export interface OnThisDay {
   groups: OnThisDayGroup[];
 }
 
+/** An open task or issue with nothing new for a while. */
+export interface StaleThing {
+  node: GraphNode;
+  /** ISO timestamp of the last edit, log entry or link. */
+  lastTouched: string;
+  /** Whole days since then. */
+  idleDays: number;
+}
+
+export interface StaleList {
+  /** Days without a change that make something stale. */
+  days: number;
+  /** How many are stale in all; `items` may hold fewer. */
+  total: number;
+  /** How many are snoozed right now, and so left out. */
+  snoozed: number;
+  /** Longest untouched first. */
+  items: StaleThing[];
+}
+
+/** Hides one node from the stale list until `until` (ISO timestamp). Not part of the graph or History. */
+export interface StaleSnooze {
+  nodeId: string;
+  until: string;
+}
+
 export interface Meta {
   kinds: { kind: string; count: number }[];
   linkTypes: { type: string; count: number }[];

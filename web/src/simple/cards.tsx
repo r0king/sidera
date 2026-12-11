@@ -9,7 +9,7 @@ import { goTab } from './nav.ts';
 import { fmtNumber, plural, timeAgo, useAsync } from '../ui.tsx';
 import { KindIcon } from '../KindIcon.tsx';
 
-function Card({ kind, label, tone, children, aside, pid }: { kind: string; label: string; tone?: string; children: ReactNode; aside?: ReactNode; pid?: string }) {
+export function Card({ kind, label, tone, children, aside, pid }: { kind: string; label: string; tone?: string; children: ReactNode; aside?: ReactNode; pid?: string }) {
   return (
     <article className={`card feed-card ${tone ?? ''}`} data-card={kind} data-pid={pid}>
       <header className="card-head">

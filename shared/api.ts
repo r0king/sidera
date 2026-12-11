@@ -4,7 +4,7 @@
 import type {
   AiProfile, AiSettings, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
-  Source, SourceSummary, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView,
+  Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView,
 } from './types.ts';
 
 // ============================================================ sign-in routes
@@ -44,6 +44,16 @@ export interface GraphApi {
    * (default: today on this machine). Only dates with something on them; at most 8 entries and 8 nodes each.
    */
   'GET /api/on-this-day': { query: { date?: string }; response: OnThisDay };
+
+  /**
+   * Open tasks and issues (status none or active) with no edit, log entry or link for 14 days, longest
+   * untouched first, at most 50. Snoozed ones are left out.
+   */
+  'GET /api/stale': { response: StaleList };
+  /** Leaves a node out of the stale list for `days` days (default 14, at most 365). Not a graph change. */
+  'POST /api/stale/:id/snooze': { body: { days?: number }; response: StaleSnooze };
+  /** Ends a snooze early. */
+  'DELETE /api/stale/:id/snooze': { response: { ok: true } };
 
   /** Every edit the page makes itself goes through here, with actor 'user'. */
   'POST /api/changes': { body: { summary: string; ops: Op[] }; response: ApplyResult };

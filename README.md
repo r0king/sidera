@@ -130,6 +130,8 @@ node scripts/restore-backup.ts data/backups/<date> <new data folder>
 
 **On this day** sits on the empty Talk screen, under the starter questions. It lists what you logged and what you added on the same date one to three weeks ago, one to eleven months ago, and one to ten years ago (a date a month does not have, such as the 31st, is skipped for that month). Tap a line to open that node, or **Talk about it** to start a talk that opens with a question about that day. It only appears when one of those dates has something on it.
 
+**Gone quiet** is a card in the Inbox, under what waits for review. It lists open tasks and issues (no status, or active) that have had no edit, log entry or new link for 14 days, longest first. **Done** and **Drop** set the status to done or dropped; both are ordinary changes, in History, with Undo in the message that follows. **Snooze** hides the item from the card for 14 days without changing the graph. The card does not count toward the Inbox number, and it is hidden when nothing has gone quiet. Code: `server/stale.ts`, `GET /api/stale`.
+
 **Check-ins** are set in `settings.json` under `schedule` (or on the page). Four are set up and all switched off: Morning plan, Evening review, Weekly review, and Weekly digest. Times are this machine's local time. A slot missed in the last 12 hours while Sidera was off still comes due once; older ones are forgotten. Sidera has to be running at the time.
 
 **Notifications** use Web Push. Keys are made on first use and kept in `.env` (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). A notification carries only the check-in's name, never anything from the graph. Browsers only allow it from a secure address, such as the `tailscale serve` one (see above) or localhost.
