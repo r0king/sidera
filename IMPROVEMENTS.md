@@ -8,7 +8,7 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - [x] Quick capture from the phone home screen: an app shortcut (manifest `shortcuts`) that opens straight into Add
 - [x] "On this day": the Talk tab shows nodes and log entries from the same date in earlier weeks and months
 - [x] Stale things: a card listing open tasks and issues untouched for 14+ days, with Done / Snooze / Drop
-- [ ] Search from anywhere: a `/` or Ctrl+K command palette for nodes and actions on desktop
+- [x] Search from anywhere: a `/` or Ctrl+K command palette for nodes and actions on desktop
 - [ ] Graph health: a card that lists likely duplicate nodes (same or very similar titles) and offers to merge
 - [ ] MCP: a `recent_changes` tool and a `get_source_excerpt` tool so other AI tools can see what changed and quote sources
 - [ ] Export one area (or the whole graph) as Markdown or JSON from the node card
@@ -27,3 +27,4 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - 2026-12-10: Add shortcut. Long-press the home-screen icon, tap Add, and the Add sheet opens empty with the cursor in the box (`/?add=1`). Add and Share now open in Simple mode for that visit even when Full is saved.
 - 2026-12-11: On this day. The empty Talk screen lists log entries and new nodes from the same date 1 to 3 weeks, 1 to 11 months and 1 to 10 years ago, with Talk about it per day (`GET /api/on-this-day`, `server/onthisday.ts`).
 - 2026-12-11: Gone quiet. The Inbox lists open tasks and issues with no edit, log entry or link for 14 days, with Done, Snooze (14 days, not a graph change) and Drop, each with Undo (`GET /api/stale`, `server/stale.ts`).
+- 2026-12-11: Command palette. Ctrl+K anywhere (or / in Simple, or the rail's Search button) opens one box that finds a node or runs an action (Add, go to a tab or view, New node, 2D/3D, focus, Undo, switch mode), with arrow keys, Enter and Esc (`web/src/CommandPalette.tsx`, matching in `web/src/paletteMatch.ts`).

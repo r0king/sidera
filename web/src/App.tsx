@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { clearPath, clearSelection, closeSettings, goView, loadInitial, refreshProposals, undoLast } from './actions.ts';
+import { CommandPalette } from './CommandPalette.tsx';
 import { Dialogs } from './Dialogs.tsx';
 import { MapView } from './MapView.tsx';
 import { NodePanel } from './NodePanel.tsx';
@@ -40,8 +41,16 @@ function useKeyboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = getState();
+      // Ctrl+K (Cmd+K on a Mac) opens the command palette from anywhere, even while typing.
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        if (s.dialog) return;
+        e.preventDefault();
+        setState({ paletteOpen: !s.paletteOpen });
+        return;
+      }
       if (e.key === 'Escape') {
-        if (s.dialog) setState({ dialog: null });
+        if (s.paletteOpen) setState({ paletteOpen: false });
+        else if (s.dialog) setState({ dialog: null });
         else if (isTyping(e.target)) (e.target as HTMLElement).blur();
         else if (s.settingsOpen) closeSettings();
         else if (s.nodeCardId) setState({ nodeCardId: null });
@@ -49,13 +58,20 @@ function useKeyboard() {
         else if (s.pathIds.length) clearPath();
         return;
       }
-      if (isTyping(e.target) || s.dialog) return;
+      if (isTyping(e.target) || s.dialog || s.paletteOpen) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         void undoLast();
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey || s.uiMode !== 'full') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Simple mode has no map search box, so / opens the palette there.
+      if (s.uiMode === 'simple' && e.key === '/') {
+        e.preventDefault();
+        setState({ paletteOpen: true });
+        return;
+      }
+      if (s.uiMode !== 'full') return;
       if (e.key === '/') {
         e.preventDefault();
         document.getElementById('map-search')?.focus();
@@ -280,6 +296,7 @@ export function App() {
       {mode === 'simple' ? <SimpleApp /> : <FullApp />}
       {mode === 'simple' && settingsOpen && <SettingsSheet />}
       <Dialogs />
+      <CommandPalette />
       <Toasts />
     </div>
   );

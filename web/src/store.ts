@@ -179,6 +179,8 @@ export interface AppState {
   nodeCardId: string | null;
   /** Settings sheet opened from Simple mode. */
   settingsOpen: boolean;
+  /** The command palette (Ctrl+K), for finding a node or an action from anywhere. */
+  paletteOpen: boolean;
   /** Bumps when settings were closed, so the composer re-checks the AI profiles. */
   settingsVersion: number;
   linkRequest: number;
@@ -257,6 +259,7 @@ let state: AppState = {
   dialog: null,
   nodeCardId: null,
   settingsOpen: false,
+  paletteOpen: false,
   settingsVersion: 0,
   linkRequest: 0,
   graphError: null,
@@ -295,7 +298,7 @@ export function setUiMode(mode: UiMode) {
   } catch {
     /* not remembered, still works */
   }
-  setState({ uiMode: mode, nodeCardId: null, settingsOpen: false });
+  setState({ uiMode: mode, nodeCardId: null, settingsOpen: false, paletteOpen: false });
 }
 
 let toastId = 1;

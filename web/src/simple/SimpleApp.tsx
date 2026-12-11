@@ -7,7 +7,8 @@ import { GraphTab } from './GraphTab.tsx';
 import { InboxTab, useInboxCount } from './InboxTab.tsx';
 import { MoreTab } from './MoreTab.tsx';
 import { IngestSheet } from './IngestSheet.tsx';
-import { addAtLoad, applyInitialUrl, clearShared, goTab, sharedAtLoad, TABS, useNav, type Tab } from './nav.ts';
+import { PALETTE_KEY } from '../CommandPalette.tsx';
+import { addAtLoad, applyInitialUrl, clearShared, goTab, onAddRequest, sharedAtLoad, TABS, useNav, type Tab } from './nav.ts';
 import { NodeCard } from './NodeCard.tsx';
 import { Icon, PATHS } from './parts.tsx';
 import { TalkTab } from './TalkTab.tsx';
@@ -72,6 +73,8 @@ export function SimpleApp() {
     }
     return stop;
   }, []);
+  // "Add something" in the command palette opens the add sheet empty, unless it is already open.
+  useEffect(() => onAddRequest(() => setShared((cur) => cur ?? '')), []);
 
   // Tapping a node anywhere (the map, a search result, a timeline row) opens its card.
   // (A selection left over from Full mode does not open a card when Simple mounts.)
@@ -103,6 +106,20 @@ export function SimpleApp() {
             <span className="tab-label">{LABEL[t]}</span>
           </button>
         ))}
+        {wide && (
+          <button
+            type="button"
+            className="tab-btn rail-search"
+            data-testid="open-palette"
+            title={`Find a node or an action (${PALETTE_KEY} or /)`}
+            onClick={() => setState({ paletteOpen: true })}
+          >
+            <span className="tab-ico">
+              <Icon d={PATHS.search} size={22} />
+            </span>
+            <span className="tab-label">Search</span>
+          </button>
+        )}
         {wide && <div className="rail-end"><RailSwitch /></div>}
       </nav>
       <main className="shell-main">

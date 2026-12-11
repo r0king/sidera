@@ -1104,6 +1104,55 @@ async function main() {
         await page.locator('[data-testid="sheet-close"]').click();
       });
 
+      await step('palette-simple', async () => {
+        const palette = '[data-testid="palette"]';
+        const gone = async (what: string) => {
+          await page.waitForTimeout(200);
+          if (await page.locator(palette).count()) throw new Error(`the palette stayed open after ${what}`);
+        };
+        // Ctrl+K: an action by typing part of its name, then Enter
+        await page.keyboard.press('Control+k');
+        await see(palette, 'the command palette after Ctrl+K');
+        await see('[data-testid="palette-action-add"]', 'the actions before anything is typed');
+        await shot('palette-empty');
+        await page.keyboard.type('hist');
+        await see('[data-testid="palette-action-more-history"]', 'Open History for "hist"');
+        await page.keyboard.press('Enter');
+        await gone('Enter');
+        await see('[data-testid="more-history"]', 'History after picking it in the palette');
+        // a node by name opens its card
+        await page.keyboard.press('Control+k');
+        await page.keyboard.type('Fail');
+        await see('[data-testid="palette-node"]', 'a node result');
+        await shot('palette-nodes');
+        await page.locator('[data-testid="palette-node"]', { hasText: 'Fail-fast loop' }).first().click();
+        await gone('picking a node');
+        await see('[data-testid="node-card"] h2', 'the node card after picking a node in the palette');
+        const title = await page.locator('[data-testid="node-card"] h2').innerText();
+        if (title !== 'Fail-fast loop') throw new Error(`the palette opened "${title}"`);
+        await page.locator('[data-testid="sheet-close"]').click();
+        // "/" opens it when not typing; Esc clears the text, then closes
+        await page.locator('body').click({ position: { x: 500, y: 300 } }).catch(() => undefined);
+        await page.evaluate('document.activeElement && document.activeElement.blur && document.activeElement.blur()');
+        await page.keyboard.press('/');
+        await see(palette, 'the palette after /');
+        await page.keyboard.type('zzqx');
+        await see('.palette-note', 'a note when nothing matches');
+        await page.keyboard.press('Escape');
+        if (!(await page.locator(palette).count())) throw new Error('the first Esc closed the palette instead of clearing the text');
+        await page.keyboard.press('Escape');
+        await gone('Esc');
+        // the Search button on the rail, then Add something opens the add sheet
+        await page.locator('[data-testid="open-palette"]').click();
+        await see(palette, 'the palette from the Search button');
+        await page.keyboard.type('capture');
+        await see('[data-testid="palette-action-add"]', 'Add something found by a keyword');
+        await page.keyboard.press('Enter');
+        await see('[data-testid="ingest-input"]', 'the add sheet');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+      });
+
       await step('more-schedule-desktop', async () => {
         await tabTo('more');
         await page.locator('[data-testid="more-schedule"]').click();
@@ -1439,6 +1488,23 @@ async function main() {
       await see('.rail', 'the rail after closing the panel');
     });
 
+    await step('palette-full', async () => {
+      await page.keyboard.press('Control+k');
+      await see('[data-testid="palette"]', 'the command palette in Full mode');
+      await see('[data-testid="palette-action-new-node"]', 'New node among the actions');
+      await page.keyboard.type('timel');
+      await see('[data-testid="palette-action-view-timeline"]', 'Open Timeline for "timel"');
+      await page.keyboard.press('Enter');
+      await see('[data-testid="panel-timeline"]', 'the Timeline panel after picking it in the palette');
+      if (await page.locator('[data-testid="palette"]').count()) throw new Error('the palette stayed open');
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('close side');
+      await see('[data-testid="palette-action-close-view"]', 'Close the side panel');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      if (await page.locator('.side').count()) throw new Error('Close the side panel did not close it');
+    });
+
     await step('new-node-dialog', async () => {
       await page.locator('[data-testid="map"]').hover();
       await page.locator('body').click({ position: { x: 700, y: 880 } }).catch(() => undefined);
@@ -1486,6 +1552,17 @@ async function main() {
       await page.waitForTimeout(800);
       const overflow = (await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')) as number;
       if (overflow > 2) throw new Error(`Simple mode scrolls sideways by ${overflow}px on a narrow window`);
+    });
+    await step('palette-narrow', async () => {
+      await page.keyboard.press('Control+k');
+      await see('[data-testid="palette"]', 'the palette on a narrow window');
+      const box = await page.locator('[data-testid="palette"]').boundingBox();
+      const vw = (await page.evaluate('window.innerWidth')) as number;
+      if (!box || box.x < 0 || box.x + box.width > vw + 1) throw new Error('the palette does not fit a narrow window');
+      await noSideways('the palette on a narrow window');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+      if (await page.locator('[data-testid="palette"]').count()) throw new Error('Esc did not close the palette');
     });
     await step('narrow-simple-tablet', async () => {
       await page.setViewportSize({ width: 820, height: 900 });

@@ -122,3 +122,14 @@ export function applyInitialUrl() {
   const p = parse(location.search);
   if (p.run) startRun(p.run);
 }
+
+const addListeners = new Set<() => void>();
+
+/** Asks Simple mode to open the Add sheet (the command palette's "Add something"). */
+export function requestAdd() {
+  addListeners.forEach((l) => l());
+}
+export function onAddRequest(l: () => void): () => void {
+  addListeners.add(l);
+  return () => addListeners.delete(l);
+}

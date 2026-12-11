@@ -30,6 +30,7 @@ export const PATHS = {
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0',
   check: 'M5 12l4.5 4.5L19 7',
   memory: 'M7 4h10v16l-5-3.5L7 20z',
+  search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20',
   close: 'M6 6l12 12M18 6L6 18',
 } as const;
 

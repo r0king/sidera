@@ -16,6 +16,8 @@ Then open http://localhost:4680. The server listens on this machine only.
 
 The page opens in **Simple** mode: one box to write, paste or ask, and a feed of what needs your attention. The **Simple | Full** switch at the top opens the full workspace with the map, the node panel and every view.
 
+**Search and commands:** press **Ctrl+K** (Cmd+K on a Mac) on any screen, or **/** in Simple mode, or the **Search** button on the left rail. One box finds a node by name (Enter opens its card in Simple, or selects it on the map in Full) or runs an action such as Add something, Open History, New node, Show the map in 3D or Undo last change. Arrow keys move, Enter opens, Esc clears the text and then closes. In Full mode **/** still jumps to the map's search box. Code: `web/src/CommandPalette.tsx`.
+
 ## Keep it running
 
 `powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 install` adds a Windows scheduled task, "Sidera", that starts the server when you sign in and restarts it within about a minute if it stops. `status` and `remove` do what they say. The watchdog writes to `data/keep-running.log`.
