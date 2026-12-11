@@ -206,18 +206,41 @@ export interface DuplicateSide {
 export interface DuplicatePair {
   /** The two node ids, sorted, joined with "~". Stable, so a pair can be marked "not the same". */
   id: string;
-  /** "same": the names match once case, accents and punctuation are ignored. "similar": a word order, plural or one-letter difference. */
-  why: 'same' | 'similar';
+  /**
+   * "same": the names match once case, accents and punctuation are ignored. "similar": a word order, plural or
+   * one-letter difference. "meaning": the notes say much the same thing, in other words.
+   */
+  why: 'same' | 'similar' | 'meaning';
   /** The suggested one to keep comes first: more links and log entries, then the older one. */
   nodes: [DuplicateSide, DuplicateSide];
 }
 
+/** Three or more nodes that all look like one thing (ten copies of "Untitled"), so they can be merged in one tap. */
+export interface DuplicateGroup {
+  /** The node ids, sorted, joined with "~". */
+  id: string;
+  why: DuplicatePair['why'];
+  /** The suggested one to keep comes first, like a pair. */
+  nodes: DuplicateSide[];
+}
+
+/** How far the meaning check has got. Only present when it was asked for. */
+export interface DuplicateMeaning {
+  /** Nodes whose notes have been read so far, and how many there are to read. */
+  checked: number;
+  of: number;
+  /** The local search model could not be used, so the check stopped. */
+  failed?: boolean;
+}
+
 export interface DuplicateList {
-  /** How many pairs there are in all; `pairs` may hold fewer. */
+  /** How many pairs and groups there are in all; `pairs` and `groups` together may hold fewer. */
   total: number;
   /** How many pairs were marked "not the same", and so are left out. */
   dismissed: number;
   pairs: DuplicatePair[];
+  groups: DuplicateGroup[];
+  meaning?: DuplicateMeaning;
 }
 
 /** A pair marked "not the same". Not part of the graph or History. */

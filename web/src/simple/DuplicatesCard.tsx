@@ -1,7 +1,8 @@
-// "Maybe the same" in the Inbox: pairs of nodes that look like one thing saved twice, with Keep this
-// (an ordinary merge, in History and undoable) and Not the same (only hides the pair).
+// "Maybe the same" in the Inbox: pairs of nodes that look like one thing saved twice, and groups of three or
+// more, with Keep this (an ordinary merge of everything else into it, in History and undoable) and Not the
+// same (only hides them). Names are checked at once; notes are then read by meaning in the background.
 import { useEffect, useState } from 'react';
-import type { DuplicatePair, DuplicateSide } from '../../../shared/types.ts';
+import type { DuplicateList, DuplicatePair, DuplicateSide } from '../../../shared/types.ts';
 import { api, errorMessage, isCode } from '../api.ts';
 import { commit, conflictText, openNode, undoChange } from '../actions.ts';
 import { KindIcon } from '../KindIcon.tsx';
@@ -9,7 +10,7 @@ import { notify, useApp } from '../store.ts';
 import { plural, useAsync } from '../ui.tsx';
 import { Card } from './cards.tsx';
 
-/** Pairs shown before "Show more". */
+/** Cards shown before "Show more". */
 const FIRST = 2;
 
 /** "Habit · 3 links · 2 log entries". */
@@ -20,23 +21,67 @@ function sideText(s: DuplicateSide): string {
   return parts.join(' · ');
 }
 
+const WHY: Record<DuplicatePair['why'], string> = { same: 'Same name', similar: 'Similar names', meaning: 'Similar notes' };
+
+/** A pair (two nodes) or a group (three or more) on one card. */
+interface Entry {
+  id: string;
+  group: boolean;
+  why: DuplicatePair['why'];
+  nodes: DuplicateSide[];
+}
+
+function entriesOf(list: DuplicateList): Entry[] {
+  return [
+    ...list.groups.map((g) => ({ id: g.id, group: true, why: g.why, nodes: g.nodes })),
+    ...list.pairs.map((p) => ({ id: p.id, group: false, why: p.why, nodes: [...p.nodes] })),
+  ];
+}
+
 export function DuplicatesCard() {
   const dataVersion = useApp((s) => s.dataVersion);
   const [tick, setTick] = useState(0);
-  const q = useAsync(() => api.duplicates(), [dataVersion, tick]);
+  const quick = useAsync(() => api.duplicates(), [dataVersion, tick]);
+  // The same list with notes compared by meaning. It is asked for again until every note has been read.
+  const [deep, setDeep] = useState<DuplicateList | null>(null);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  // Pairs acted on, hidden at once while the list reloads.
+  // Cards acted on, hidden at once while the list reloads.
   const [gone, setGone] = useState<Set<string>>(new Set());
-  const list = q.data;
+  const list = deep ?? quick.data;
+
+  useEffect(() => {
+    let dead = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = async () => {
+      try {
+        const next = await api.duplicates(true);
+        if (dead) return;
+        setDeep(next);
+        const m = next.meaning;
+        if (m && !m.failed && m.checked < m.of) timer = setTimeout(() => void run(), 400);
+      } catch {
+        // The names-only list is already showing; the meaning check is a bonus.
+      }
+    };
+    void run();
+    return () => {
+      dead = true;
+      clearTimeout(timer);
+    };
+  }, [dataVersion, tick]);
   useEffect(() => setGone(new Set()), [list]);
 
   if (!list) return null;
-  const pairs = list.pairs.filter((p) => !gone.has(p.id));
-  if (pairs.length === 0) return null;
-  const shown = all ? pairs : pairs.slice(0, FIRST);
-  const hiddenCount = list.total - list.pairs.length;
-  const reload = () => setTick((t) => t + 1);
+  const entries = entriesOf(list).filter((e) => !gone.has(e.id));
+  if (entries.length === 0) return null;
+  const shown = all ? entries : entries.slice(0, FIRST);
+  const hiddenCount = list.total - list.pairs.length - list.groups.length;
+  const reading = list.meaning && !list.meaning.failed && list.meaning.checked < list.meaning.of ? list.meaning : null;
+  const reload = () => {
+    setDeep(null);
+    setTick((t) => t + 1);
+  };
   const hide = (id: string, on: boolean) =>
     setGone((g) => {
       const next = new Set(g);
@@ -45,68 +90,75 @@ export function DuplicatesCard() {
       return next;
     });
 
-  async function keep(p: DuplicatePair, keepSide: DuplicateSide) {
-    const other = p.nodes.find((s) => s !== keepSide)!;
+  async function keep(e: Entry, keepSide: DuplicateSide) {
+    const others = e.nodes.filter((s) => s !== keepSide);
     const { title } = keepSide.node;
-    setBusy(p.id);
+    const what = others.length === 1 ? `"${others[0].node.title}" into "${title}"` : `${others.length} others into "${title}"`;
+    setBusy(e.id);
     try {
-      const result = await commit(`Merged "${other.node.title}" into "${title}"`, [{ op: 'mergeNodes', keepId: keepSide.node.id, removeId: other.node.id }]);
-      hide(p.id, true);
-      notify('ok', `Merged "${other.node.title}" into "${title}".`, {
+      const result = await commit(
+        `Merged ${what}`,
+        others.map((s) => ({ op: 'mergeNodes' as const, keepId: keepSide.node.id, removeId: s.node.id })),
+      );
+      hide(e.id, true);
+      notify('ok', `Merged ${what}.`, {
         label: 'Undo',
         run: () => {
           void undoChange(result.change.id).then(
             () => {
-              hide(p.id, false);
+              hide(e.id, false);
               reload();
             },
-            (e) => notify('error', isCode(e, 'conflict') ? conflictText() : `Could not undo. ${errorMessage(e)}`),
+            (err) => notify('error', isCode(err, 'conflict') ? conflictText() : `Could not undo. ${errorMessage(err)}`),
           );
         },
       });
       reload();
-    } catch (e) {
-      notify('error', `Could not merge "${other.node.title}" into "${title}". ${errorMessage(e)}`);
+    } catch (err) {
+      notify('error', `Could not merge ${what}. ${errorMessage(err)}`);
     } finally {
       setBusy(null);
     }
   }
 
-  async function notSame(p: DuplicatePair) {
-    const [a, b] = p.nodes.map((s) => s.node);
-    setBusy(p.id);
+  async function notSame(e: Entry) {
+    const nodes = e.nodes.map((s) => s.node);
+    const names = e.group ? `These ${nodes.length}` : `"${nodes[0].title}" and "${nodes[1].title}"`;
+    setBusy(e.id);
     try {
-      await api.notSame(a.id, b.id);
-      hide(p.id, true);
-      notify('ok', `"${a.title}" and "${b.title}" will not be offered again.`, {
+      if (e.group) await api.notSameGroup(nodes.map((n) => n.id));
+      else await api.notSame(nodes[0].id, nodes[1].id);
+      hide(e.id, true);
+      notify('ok', `${names} will not be offered again.`, {
         label: 'Undo',
         run: () => {
-          void api.undoNotSame(a.id, b.id).then(
+          const undo = e.group ? api.undoNotSameGroup(nodes.map((n) => n.id)) : api.undoNotSame(nodes[0].id, nodes[1].id);
+          void undo.then(
             () => {
-              hide(p.id, false);
+              hide(e.id, false);
               reload();
             },
-            (e) => notify('error', `Could not undo. ${errorMessage(e)}`),
+            (err) => notify('error', `Could not undo. ${errorMessage(err)}`),
           );
         },
       });
       reload();
-    } catch (e) {
-      notify('error', `Could not save that. ${errorMessage(e)}`);
+    } catch (err) {
+      notify('error', `Could not save that. ${errorMessage(err)}`);
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <Card kind="duplicates" label="Maybe the same" aside={<span className="muted small-text">{plural(list.total, 'pair')}</span>}>
+    <Card kind="duplicates" label="Maybe the same" aside={<span className="muted small-text">{plural(list.total, 'match', 'matches')}</span>}>
       <div data-testid="dup-card" className="stale">
-        <p className="muted stale-lead">These look like one thing saved twice. Keep one, and the other's links, log and sources move onto it.</p>
+        <p className="muted stale-lead">These look like one thing saved more than once. Keep one, and the others' links, log and sources move onto it.</p>
         <ul className="stale-rows">
-          {shown.map((p) => (
-            <li key={p.id} className="dup-pair" data-testid="dup-pair" data-id={p.id}>
-              <span className="dup-why muted small-text">{p.why === 'same' ? 'Same name' : 'Similar names'}</span>
-              {p.nodes.map((s, i) => (
+          {shown.map((e) => (
+            <li key={e.id} className="dup-pair" data-testid={e.group ? 'dup-group' : 'dup-pair'} data-id={e.id}>
+              <span className="dup-why muted small-text">{e.group ? `${WHY[e.why]} · ${e.nodes.length} together` : WHY[e.why]}</span>
+              {e.nodes.map((s, i) => (
                 <div key={s.node.id} className="dup-side" data-testid="dup-side" data-id={s.node.id}>
                   <button type="button" className="stale-open" onClick={() => openNode(s.node.id)}>
                     <KindIcon kind={s.node.kind} size={15} className="otd-icon" />
@@ -120,27 +172,32 @@ export function DuplicatesCard() {
                     className={`btn small${i === 0 ? '' : ' quiet'}`}
                     data-testid="dup-keep"
                     disabled={busy !== null}
-                    aria-label={`Keep "${s.node.title}" and merge the other into it`}
-                    onClick={() => void keep(p, s)}
+                    aria-label={`Keep "${s.node.title}" and merge ${e.group ? 'all the others' : 'the other'} into it`}
+                    onClick={() => void keep(e, s)}
                   >
                     Keep this
                   </button>
                 </div>
               ))}
               <div className="dup-foot">
-                <button type="button" className="btn small quiet" data-testid="dup-not-same" disabled={busy !== null} onClick={() => void notSame(p)}>
+                <button type="button" className="btn small quiet" data-testid="dup-not-same" disabled={busy !== null} onClick={() => void notSame(e)}>
                   Not the same
                 </button>
               </div>
             </li>
           ))}
         </ul>
-        {pairs.length > FIRST && (
+        {entries.length > FIRST && (
           <button type="button" className="btn small quiet stale-all" data-testid="dup-all" onClick={() => setAll((v) => !v)}>
-            {all ? 'Show fewer' : `Show ${pairs.length - FIRST} more`}
+            {all ? 'Show fewer' : `Show ${entries.length - FIRST} more`}
           </button>
         )}
-        {all && hiddenCount > 0 && <p className="muted small-text">And {plural(hiddenCount, 'more pair')} not listed here.</p>}
+        {all && hiddenCount > 0 && <p className="muted small-text">And {plural(hiddenCount, 'more match', 'more matches')} not listed here.</p>}
+        {reading && (
+          <p className="muted small-text" data-testid="dup-reading">
+            Still reading notes for similar ones ({reading.checked} of {reading.of}).
+          </p>
+        )}
       </div>
     </Card>
   );

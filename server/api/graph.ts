@@ -5,7 +5,10 @@ import type { Context } from 'hono';
 import type { Change, Op, Status } from '../../shared/types.ts';
 import type { AppContext } from '../context.ts';
 import { onThisDay } from '../onthisday.ts';
-import { dismissPair, likelyDuplicates, undismissPair } from '../duplicates.ts';
+import { dismissGroup, dismissPair, likelyDuplicates, undismissGroup, undismissPair } from '../duplicates.ts';
+import { createMeaningIndex } from '../duplicates-meaning.ts';
+import { createEmbedder } from '../embed/index.ts';
+import type { Embedder } from '../embed/index.ts';
 import { snooze, staleThings, unsnooze } from '../stale.ts';
 import { StorageError } from '../storage/types.ts';
 import { addDays, checkDate, localDate } from '../storage/util.ts';
@@ -50,11 +53,18 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   return body as Record<string, unknown>;
 }
 
+function idList(v: unknown): string[] {
+  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) bad('"ids" must be a list of node ids.');
+  return v as string[];
+}
+
 const STATUS = ['active', 'paused', 'done', 'rejected'];
 
 export function graphRoutes(ctx: AppContext): Hono {
   const { storage } = ctx;
   const app = new Hono();
+  let embedder: Embedder | undefined = ctx.embedder;
+  const meaningIndex = createMeaningIndex(() => (embedder ??= createEmbedder()));
 
   app.get('/api/overview', async (c) => c.json(await storage.overview({ limit: intParam(c, 'limit', 0, 2000) })));
 
@@ -115,7 +125,18 @@ export function graphRoutes(ctx: AppContext): Hono {
     return c.json({ ok: true as const });
   });
 
-  app.get('/api/duplicates', async (c) => c.json(await likelyDuplicates(storage)));
+  app.get('/api/duplicates', async (c) => c.json(await likelyDuplicates(storage, c.req.query('meaning') === '1' ? { meaning: meaningIndex } : {})));
+
+  app.post('/api/duplicates/not-same-group', async (c) => {
+    const { ids } = await jsonBody(c);
+    return c.json(await dismissGroup(storage, idList(ids)));
+  });
+
+  app.post('/api/duplicates/not-same-group/undo', async (c) => {
+    const { ids } = await jsonBody(c);
+    await undismissGroup(storage, idList(ids));
+    return c.json({ ok: true as const });
+  });
 
   app.post('/api/duplicates/:a/:b/not-same', async (c) => c.json(await dismissPair(storage, c.req.param('a'), c.req.param('b'))));
 

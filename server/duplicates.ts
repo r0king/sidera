@@ -2,7 +2,8 @@
 // ordinary mergeNodes op, in History and undoable) or marked "not the same".
 // Built only on Storage.listNodes, getNode and the small-docs store, so any storage engine gets it for free.
 // A "not the same" mark is a doc, not a graph change.
-import type { DuplicateDismissal, DuplicateList, DuplicatePair, DuplicateSide, GraphNode } from '../shared/types.ts';
+import type { DuplicateDismissal, DuplicateGroup, DuplicateList, DuplicatePair, DuplicateSide, GraphNode } from '../shared/types.ts';
+import type { MeaningIndex } from './duplicates-meaning.ts';
 import type { Storage } from './storage/types.ts';
 import { StorageError } from './storage/types.ts';
 
@@ -15,6 +16,9 @@ const MIN_FUZZY = 6;
 const CROWD = 40;
 /** Areas are set up in settings and are never offered for merging. */
 const NEVER = new Set(['area']);
+/** Three or more look-alikes become one card (merge them all in one tap), up to this many; a bigger tangle stays as pairs. */
+const MAX_GROUP = 12;
+const WHY_ORDER: Record<DuplicatePair['why'], number> = { same: 0, similar: 1, meaning: 2 };
 
 type DupStorage = Pick<Storage, 'listNodes' | 'getNode' | 'putDoc' | 'getDoc' | 'listDocs' | 'deleteDoc'>;
 
@@ -90,7 +94,7 @@ interface Item {
   loose: string;
 }
 
-type Found = { a: GraphNode; b: GraphNode; why: DuplicatePair['why'] };
+type Found = { a: GraphNode; b: GraphNode; why: DuplicatePair['why']; score?: number };
 
 /**
  * Likely pairs in the graph, unsorted. Same names match across kinds; the same words and a one-letter
@@ -157,8 +161,54 @@ async function allNodes(storage: DupStorage): Promise<GraphNode[]> {
   }
 }
 
-/** Likely duplicate pairs, same names before similar ones, then by name. Pairs marked "not the same" are left out. */
-export async function likelyDuplicates(storage: DupStorage, opts: { limit?: number } = {}): Promise<DuplicateList> {
+/** Sides of a pair or group, the one to keep first: more links and log entries, then the older one. */
+async function sidesOf(storage: DupStorage, nodes: GraphNode[]): Promise<DuplicateSide[]> {
+  const sides: DuplicateSide[] = [];
+  for (const node of nodes) sides.push({ node, entries: (await storage.getNode(node.id))?.entries.length ?? 0 });
+  return sides.sort((x, y) => y.node.degree + y.entries - (x.node.degree + x.entries) || x.node.createdAt.localeCompare(y.node.createdAt) || x.node.id.localeCompare(y.node.id));
+}
+
+/** Splits the pairs into those that stand alone and clusters of three or more nodes that all link up. */
+function cluster(found: Found[]): { alone: Found[]; groups: { nodes: GraphNode[]; why: DuplicatePair['why'] }[] } {
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(x, r);
+    return r;
+  };
+  const byId = new Map<string, GraphNode>();
+  for (const p of found) {
+    for (const n of [p.a, p.b]) {
+      byId.set(n.id, n);
+      if (!parent.has(n.id)) parent.set(n.id, n.id);
+    }
+    parent.set(find(p.a.id), find(p.b.id));
+  }
+  const members = new Map<string, string[]>();
+  for (const id of byId.keys()) {
+    const root = find(id);
+    const list = members.get(root);
+    if (list) list.push(id);
+    else members.set(root, [id]);
+  }
+  const grouped = new Set<string>();
+  const groups: { nodes: GraphNode[]; why: DuplicatePair['why'] }[] = [];
+  for (const [root, ids] of members) {
+    if (ids.length < 3 || ids.length > MAX_GROUP) continue;
+    grouped.add(root);
+    const whys = found.filter((p) => find(p.a.id) === root).map((p) => p.why);
+    groups.push({ nodes: ids.map((id) => byId.get(id)!), why: whys.sort((x, y) => WHY_ORDER[x] - WHY_ORDER[y])[0] });
+  }
+  return { alone: found.filter((p) => !grouped.has(find(p.a.id))), groups };
+}
+
+/**
+ * Likely duplicates, same names before similar ones before similar notes, then by name. Two nodes make a pair;
+ * three or more that all look alike make a group, which can be merged in one go. Pairs marked "not the same"
+ * are left out. Pass `meaning` to also compare notes by meaning (slow the first time, so a request does a slice).
+ */
+export async function likelyDuplicates(storage: DupStorage, opts: { limit?: number; meaning?: MeaningIndex } = {}): Promise<DuplicateList> {
   const limit = opts.limit ?? LIMIT;
   const nodes = await allNodes(storage);
   const live = new Set(nodes.map((n) => n.id));
@@ -169,16 +219,46 @@ export async function likelyDuplicates(storage: DupStorage, opts: { limit?: numb
     else await storage.deleteDoc(COLLECTION, d.id);
   }
   const found = findPairs(nodes).filter((p) => !dismissed.has(pairId(p.a.id, p.b.id)));
-  found.sort((x, y) => (x.why === y.why ? x.a.title.localeCompare(y.a.title) : x.why === 'same' ? -1 : 1));
+  let meaning: DuplicateList['meaning'];
+  if (opts.meaning) {
+    const have = new Set(found.map((p) => pairId(p.a.id, p.b.id)));
+    const res = await opts.meaning.scan(nodes, (a, b) => have.has(pairId(a.id, b.id)) || dismissed.has(pairId(a.id, b.id)));
+    for (const m of res.matches) found.push({ a: m.a, b: m.b, why: 'meaning', score: m.score });
+    meaning = { checked: res.checked, of: res.of, ...(res.failed ? { failed: true } : {}) };
+  }
+
+  const { alone, groups } = cluster(found);
+  type Card = { why: DuplicatePair['why']; sort: string; score: number; make: () => Promise<{ pair?: DuplicatePair; group?: DuplicateGroup }> };
+  const cards: Card[] = [];
+  for (const p of alone) {
+    cards.push({
+      why: p.why,
+      sort: p.a.title,
+      score: p.score ?? 1,
+      make: async () => {
+        const sides = await sidesOf(storage, [p.a, p.b]);
+        return { pair: { id: pairId(p.a.id, p.b.id), why: p.why, nodes: [sides[0], sides[1]] } };
+      },
+    });
+  }
+  for (const g of groups) {
+    cards.push({
+      why: g.why,
+      sort: g.nodes.map((n) => n.title).sort()[0],
+      score: 1,
+      make: async () => ({ group: { id: g.nodes.map((n) => n.id).sort().join('~'), why: g.why, nodes: await sidesOf(storage, g.nodes) } }),
+    });
+  }
+  cards.sort((x, y) => WHY_ORDER[x.why] - WHY_ORDER[y.why] || y.score - x.score || x.sort.localeCompare(y.sort));
 
   const pairs: DuplicatePair[] = [];
-  for (const p of found.slice(0, limit)) {
-    const sides: DuplicateSide[] = [];
-    for (const node of [p.a, p.b]) sides.push({ node, entries: (await storage.getNode(node.id))?.entries.length ?? 0 });
-    sides.sort((x, y) => y.node.degree + y.entries - (x.node.degree + x.entries) || x.node.createdAt.localeCompare(y.node.createdAt) || x.node.id.localeCompare(y.node.id));
-    pairs.push({ id: pairId(p.a.id, p.b.id), why: p.why, nodes: [sides[0], sides[1]] });
+  const out: DuplicateGroup[] = [];
+  for (const card of cards.slice(0, limit)) {
+    const made = await card.make();
+    if (made.pair) pairs.push(made.pair);
+    if (made.group) out.push(made.group);
   }
-  return { total: found.length, dismissed: dismissed.size, pairs };
+  return { total: cards.length, dismissed: dismissed.size, pairs, groups: out, ...(meaning ? { meaning } : {}) };
 }
 
 /** Marks two nodes as "not the same", so the pair is no longer offered. */
@@ -193,4 +273,30 @@ export async function dismissPair(storage: DupStorage, a: string, b: string, now
 /** Takes back a "not the same" mark (Undo). Fine to call when there is none. */
 export async function undismissPair(storage: DupStorage, a: string, b: string): Promise<void> {
   await storage.deleteDoc(COLLECTION, pairId(a, b));
+}
+
+/** Every pair among these nodes, for marking a whole group "not the same" (or taking that back). */
+function pairsAmong(ids: string[]): string[] {
+  const list = [...new Set(ids)].sort();
+  const out: string[] = [];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) out.push(pairId(list[i], list[j]));
+  return out;
+}
+
+/** Marks every pair among a group's nodes as "not the same". */
+export async function dismissGroup(storage: DupStorage, ids: string[], now = new Date()): Promise<{ count: number; at: string }> {
+  const set = [...new Set(ids)];
+  if (set.length < 2) throw new StorageError('invalid', 'A group needs at least two nodes.');
+  if (set.length > MAX_GROUP) throw new StorageError('invalid', `A group has at most ${MAX_GROUP} nodes.`);
+  for (const id of set) if (!(await storage.getNode(id))) throw new StorageError('not_found', `There is no node with id ${id}.`);
+  const at = now.toISOString();
+  const all = pairsAmong(set);
+  for (const id of all) await storage.putDoc<DuplicateDismissal>(COLLECTION, id, { id, at });
+  return { count: all.length, at };
+}
+
+/** Takes back dismissGroup. */
+export async function undismissGroup(storage: DupStorage, ids: string[]): Promise<void> {
+  if (ids.length > MAX_GROUP) throw new StorageError('invalid', `A group has at most ${MAX_GROUP} nodes.`);
+  for (const id of pairsAmong(ids)) await storage.deleteDoc(COLLECTION, id);
 }

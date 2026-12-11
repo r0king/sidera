@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import type { ApiError, ApplyResult, DuplicateDismissal, DuplicateList, GraphNode } from '../shared/types.ts';
 import { FakeStorage } from './ai/testing/fake-storage.ts';
 import { buildApp } from './main.ts';
-import { dismissPair, editDistance, findPairs, likelyDuplicates, looseKey, normTitle, pairId, undismissPair } from './duplicates.ts';
+import { dismissGroup, dismissPair, editDistance, findPairs, likelyDuplicates, looseKey, normTitle, pairId, undismissGroup, undismissPair } from './duplicates.ts';
+import { createMeaningIndex } from './duplicates-meaning.ts';
+import { hashEmbedder } from './embed/index.ts';
 import { withStorage } from './storage/testkit.ts';
 
 const titlesOf = (pairs: { a: GraphNode; b: GraphNode }[]) => pairs.map((p) => [p.a.title, p.b.title].sort().join(' | ')).sort();
@@ -178,4 +180,189 @@ test('duplicate routes on a real database: merge goes through History, "not the 
     assert.equal((await call<ApiError>('POST', `/api/duplicates/${a}/${a}/not-same`, undefined, 400)).code, 'invalid');
     assert.equal((await call<ApiError>('POST', `/api/duplicates/${a}/n_nothere/not-same`, undefined, 404)).code, 'not_found');
   });
+});
+
+test('three or more look-alikes become one group, and "not the same" covers all of them', async () => {
+  const fs = new FakeStorage([]);
+  const copies = [1, 2, 3, 4].map((i) => fs.addNode({ title: i === 2 ? 'untitled' : 'Untitled', kind: 'note' }));
+  fs.addEntry(copies[2].id, '2026-12-01', 'Has a log entry');
+  const pair = [fs.addNode({ title: 'Garden shed', kind: 'project' }), fs.addNode({ title: 'garden shed', kind: 'project' })];
+
+  let res = await likelyDuplicates(fs);
+  assert.equal(res.total, 2);
+  assert.equal(res.groups.length, 1);
+  assert.equal(res.pairs.length, 1);
+  assert.equal(res.pairs[0].id, pairId(pair[0].id, pair[1].id));
+  const group = res.groups[0];
+  assert.equal(group.why, 'same');
+  assert.equal(group.nodes.length, 4);
+  assert.equal(group.nodes[0].node.id, copies[2].id); // the one with a log entry comes first
+  assert.equal(group.id, copies.map((n) => n.id).sort().join('~'));
+
+  await dismissGroup(fs, copies.map((n) => n.id));
+  res = await likelyDuplicates(fs);
+  assert.equal(res.groups.length, 0);
+  assert.equal(res.dismissed, 6);
+  assert.equal(res.total, 1);
+  await undismissGroup(fs, copies.map((n) => n.id));
+  assert.equal((await likelyDuplicates(fs)).groups.length, 1);
+
+  // Ruling out one copy leaves the other three together.
+  await dismissPair(fs, copies[0].id, copies[1].id);
+  res = await likelyDuplicates(fs);
+  assert.equal(res.groups.length, 1);
+  assert.equal(res.groups[0].nodes.length, 3);
+
+  await assert.rejects(dismissGroup(fs, [copies[0].id]), /at least two/);
+  await assert.rejects(dismissGroup(fs, [copies[0].id, 'n_missing']), /no node/);
+});
+
+test('a tangle of more than 12 stays as pairs instead of one huge group', async () => {
+  const fs = new FakeStorage([]);
+  for (let i = 0; i < 14; i++) fs.addNode({ title: 'Untitled', kind: 'note' });
+  const res = await likelyDuplicates(fs);
+  assert.equal(res.groups.length, 0);
+  assert.equal(res.pairs.length, 13);
+});
+
+const NOTES_A = 'Walk to the lake every morning before work, about forty minutes, to clear my head and get some daylight';
+const NOTES_B = 'Walk to the lake every morning before work, around forty minutes, to clear my head and get daylight';
+
+test('notes that say the same thing are offered by meaning, once, in slices', async () => {
+  const fs = new FakeStorage([]);
+  const a = fs.addNode({ title: 'Lake walk', kind: 'habit', notes: NOTES_A });
+  const b = fs.addNode({ title: 'Morning stroll', kind: 'habit', notes: NOTES_B });
+  fs.addNode({ title: 'Taxes', kind: 'task', notes: 'Gather receipts and file the return with the accountant before the end of April' });
+  fs.addNode({ title: 'Lake walk twin', kind: 'person', notes: NOTES_A }); // other kind: not compared
+  fs.addNode({ title: 'Short', kind: 'habit', notes: 'Walk' }); // too little to compare
+  fs.addNode({ title: 'Plan 2025', kind: 'goal', notes: NOTES_A });
+  fs.addNode({ title: 'Plan 2026', kind: 'goal', notes: NOTES_A }); // same notes, different numbers in the names
+  fs.addNode({ title: 'Same name', kind: 'note', notes: NOTES_A });
+  fs.addNode({ title: 'same name', kind: 'note', notes: NOTES_A }); // already found by name, so not offered twice
+
+  const index = createMeaningIndex(() => hashEmbedder(), { slice: 4 });
+  let res = await likelyDuplicates(fs, { meaning: index });
+  assert.deepEqual(res.meaning, { checked: 4, of: 8 });
+  res = await likelyDuplicates(fs, { meaning: index });
+  assert.deepEqual(res.meaning, { checked: 8, of: 8 });
+
+  const byWhy = (why: string) => res.pairs.filter((p) => p.why === why).map((p) => p.nodes.map((s) => s.node.title).sort().join(' | '));
+  assert.deepEqual(byWhy('meaning'), ['Lake walk | Morning stroll']);
+  assert.deepEqual(byWhy('same'), ['Same name | same name']);
+  assert.deepEqual(res.groups, []);
+
+  // Not the same hides it, and the slower check is not asked for unless wanted.
+  await dismissPair(fs, a.id, b.id);
+  res = await likelyDuplicates(fs, { meaning: index });
+  assert.equal(res.pairs.some((p) => p.why === 'meaning'), false);
+  assert.equal((await likelyDuplicates(fs)).meaning, undefined);
+});
+
+test('a changed note is read again, and a failing model leaves the name matches alone', async () => {
+  const fs = new FakeStorage([]);
+  const a = fs.addNode({ title: 'Lake walk', kind: 'habit', notes: NOTES_A });
+  fs.addNode({ title: 'Morning stroll', kind: 'habit', notes: NOTES_B });
+  fs.addNode({ title: 'Budget', kind: 'task' });
+  fs.addNode({ title: 'budget', kind: 'task' });
+  let reads = 0;
+  const counting = hashEmbedder();
+  const index = createMeaningIndex(() => ({ dims: counting.dims, embed: (texts) => { reads += texts.length; return counting.embed(texts); } }));
+
+  assert.equal((await likelyDuplicates(fs, { meaning: index })).pairs.filter((p) => p.why === 'meaning').length, 1);
+  assert.equal(reads, 2);
+  await likelyDuplicates(fs, { meaning: index });
+  assert.equal(reads, 2); // nothing changed, nothing read
+  a.notes = 'Totally different: reconcile the bank statements and pay the electricity bill this week';
+  const res = await likelyDuplicates(fs, { meaning: index });
+  assert.equal(reads, 3);
+  assert.equal(res.pairs.filter((p) => p.why === 'meaning').length, 0);
+
+  const broken = createMeaningIndex(() => ({ dims: 4, embed: () => Promise.reject(new Error('no model')) }));
+  const failed = await likelyDuplicates(fs, { meaning: broken });
+  assert.equal(failed.meaning?.failed, true);
+  assert.deepEqual(failed.pairs.map((p) => p.why), ['same']);
+});
+
+test('merging a whole group is one change in History, and Undo brings every copy back', async () => {
+  await withStorage(async (box) => {
+    const app = buildApp({ storage: box.storage, embedder: hashEmbedder() });
+    const call = async <T>(method: string, path: string, body?: unknown, expect = 200): Promise<T> => {
+      const res = await app.request(path, {
+        method,
+        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await res.text();
+      assert.equal(res.status, expect, `${method} ${path} -> ${res.status} ${text}`);
+      return JSON.parse(text) as T;
+    };
+    const made = await call<ApplyResult>('POST', '/api/changes', {
+      summary: 'Add copies',
+      ops: [
+        { op: 'createNode', tempId: 'tmp:a', title: 'Idea box', kind: 'note', notes: 'First copy' },
+        { op: 'createNode', tempId: 'tmp:b', title: 'idea box', kind: 'note', notes: 'Second copy' },
+        { op: 'createNode', tempId: 'tmp:c', title: 'Idea Box', kind: 'note' },
+        { op: 'createNode', tempId: 'tmp:d', title: 'Lake walk', kind: 'habit', notes: NOTES_A },
+        { op: 'createNode', tempId: 'tmp:e', title: 'Morning stroll', kind: 'habit', notes: NOTES_B },
+        { op: 'createNode', tempId: 'tmp:f', title: 'Friend', kind: 'person' },
+        { op: 'createLink', from: 'tmp:a', to: 'tmp:f', type: 'RELATES_TO' },
+        { op: 'createLink', from: 'tmp:b', to: 'tmp:f', type: 'RELATES_TO' },
+        { op: 'createLink', from: 'tmp:c', to: 'tmp:f', type: 'RELATES_TO' },
+      ],
+    });
+    const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((k) => made.idMap[`tmp:${k}`]);
+
+    const quick = await call<DuplicateList>('GET', '/api/duplicates');
+    assert.equal(quick.meaning, undefined);
+    assert.equal(quick.groups.length, 1);
+    assert.deepEqual(quick.groups[0].nodes.map((s) => s.node.id).sort(), [a, b, c].sort());
+    assert.equal(quick.pairs.length, 0);
+
+    const deep = await call<DuplicateList>('GET', '/api/duplicates?meaning=1');
+    assert.deepEqual(deep.meaning, { checked: 2, of: 2 }); // only the two with real notes are compared
+    assert.equal(deep.total, 2);
+    assert.deepEqual(deep.pairs[0].nodes.map((s) => s.node.id).sort(), [d, e].sort());
+    assert.equal(deep.pairs[0].why, 'meaning');
+
+    // Keep one: the other two merge into it, as one change.
+    const keep = quick.groups[0].nodes[0].node.id;
+    const others = [a, b, c].filter((id) => id !== keep);
+    const before = (await box.storage.listChanges()).length;
+    const merged = await call<ApplyResult>('POST', '/api/changes', {
+      summary: 'Merged 2 others into "Idea box"',
+      ops: others.map((removeId) => ({ op: 'mergeNodes', keepId: keep, removeId })),
+    });
+    assert.equal((await box.storage.listChanges()).length, before + 1);
+    assert.equal((await call<DuplicateList>('GET', '/api/duplicates')).groups.length, 0);
+    assert.equal((await box.storage.getNode(keep))?.node.degree, 1);
+    for (const id of others) assert.equal(await box.storage.getNode(id), null);
+    await call('POST', `/api/changes/${merged.change.id}/undo`);
+    assert.equal((await call<DuplicateList>('GET', '/api/duplicates')).groups.length, 1);
+
+    // Not the same for the group leaves History alone, and can be taken back.
+    const changes = (await box.storage.listChanges()).length;
+    assert.equal((await call<{ count: number }>('POST', '/api/duplicates/not-same-group', { ids: [a, b, c] })).count, 3);
+    const hidden = await call<DuplicateList>('GET', '/api/duplicates');
+    assert.deepEqual([hidden.groups.length, hidden.dismissed], [0, 3]);
+    assert.equal((await box.storage.listChanges()).length, changes);
+    await call('POST', '/api/duplicates/not-same-group/undo', { ids: [a, b, c] });
+    assert.equal((await call<DuplicateList>('GET', '/api/duplicates')).groups.length, 1);
+    assert.equal((await call<ApiError>('POST', '/api/duplicates/not-same-group', { ids: 'nope' }, 400)).code, 'invalid');
+    assert.equal((await call<ApiError>('POST', '/api/duplicates/not-same-group', { ids: [a] }, 400)).code, 'invalid');
+    assert.equal((await call<ApiError>('POST', '/api/duplicates/not-same-group', { ids: [a, 'n_nothere'] }, 404)).code, 'not_found');
+  });
+});
+
+test('the meaning check stays quick at its size limit', async () => {
+  const nodes: GraphNode[] = [];
+  for (let i = 0; i < 1600; i++) {
+    nodes.push({ id: `n_${i}`, title: `Thing ${i}`, kind: 'note', notes: `Note number ${i} about topic ${i % 40} with some more words to read here`, status: null, createdAt: '', updatedAt: `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}Z`, areaId: null, degree: 0, hiddenFrom: [], hiddenEffective: [] });
+  }
+  const index = createMeaningIndex(() => hashEmbedder(), { slice: 5000 });
+  const t0 = performance.now();
+  const res = await index.scan(nodes, () => false);
+  const ms = performance.now() - t0;
+  assert.equal(res.of, 1500);
+  assert.equal(res.checked, 1500);
+  assert.ok(ms < 5000, `took ${Math.round(ms)} ms`);
 });

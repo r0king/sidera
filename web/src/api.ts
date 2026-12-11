@@ -124,7 +124,11 @@ export const api = {
   stale: () => get<'GET /api/stale'>('/api/stale'),
   snooze: (id: string, days?: number) =>
     request<Res<'POST /api/stale/:id/snooze'>>('POST', `/api/stale/${enc(id)}/snooze`, { days } satisfies Body<'POST /api/stale/:id/snooze'>),
-  duplicates: () => get<'GET /api/duplicates'>('/api/duplicates'),
+  duplicates: (meaning = false) => get<'GET /api/duplicates'>('/api/duplicates', meaning ? { meaning: '1' } : {}),
+  notSameGroup: (ids: string[]) =>
+    request<Res<'POST /api/duplicates/not-same-group'>>('POST', '/api/duplicates/not-same-group', { ids } satisfies Body<'POST /api/duplicates/not-same-group'>),
+  undoNotSameGroup: (ids: string[]) =>
+    request<Res<'POST /api/duplicates/not-same-group/undo'>>('POST', '/api/duplicates/not-same-group/undo', { ids } satisfies Body<'POST /api/duplicates/not-same-group/undo'>),
   notSame: (a: string, b: string) => request<Res<'POST /api/duplicates/:a/:b/not-same'>>('POST', `/api/duplicates/${enc(a)}/${enc(b)}/not-same`),
   undoNotSame: (a: string, b: string) => request<Res<'DELETE /api/duplicates/:a/:b/not-same'>>('DELETE', `/api/duplicates/${enc(a)}/${enc(b)}/not-same`),
   unsnooze: (id: string) => request<Res<'DELETE /api/stale/:id/snooze'>>('DELETE', `/api/stale/${enc(id)}/snooze`),

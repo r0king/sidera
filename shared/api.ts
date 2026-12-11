@@ -57,10 +57,16 @@ export interface GraphApi {
 
   /**
    * Pairs of nodes that look like the same thing saved twice (same name, or a word order, plural or
-   * one-letter difference), at most 20, the suggested one to keep first. Areas are never listed, and
+   * one-letter difference), at most 20, the suggested one to keep first. Three or more that all look alike come
+   * as one group. With `meaning=1` it also reads notes by meaning, a slice at a time (see `meaning` in the answer: call again until
+   * `checked` reaches `of`). Areas are never listed, and
    * pairs marked "not the same" are left out. Merging is the ordinary mergeNodes op.
    */
-  'GET /api/duplicates': { response: DuplicateList };
+  'GET /api/duplicates': { query: { meaning?: '1' }; response: DuplicateList };
+  /** Marks every pair among a group's nodes (2 to 12 ids) as "not the same". Not a graph change. */
+  'POST /api/duplicates/not-same-group': { body: { ids: string[] }; response: { count: number; at: string } };
+  /** Takes that back. */
+  'POST /api/duplicates/not-same-group/undo': { body: { ids: string[] }; response: { ok: true } };
   /** Marks two nodes as "not the same". Not a graph change. */
   'POST /api/duplicates/:a/:b/not-same': { response: DuplicateDismissal };
   /** Takes the mark back. */

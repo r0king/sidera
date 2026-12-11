@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 import type { Page, Route } from 'playwright-core';
 import type {
   AiProfile, AiProfileView, AppliedChange, CheckinRun, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest,
-  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing, DuplicateList, DuplicatePair, DuplicateDismissal,
+  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing, DuplicateList, DuplicatePair, DuplicateGroup, DuplicateDismissal,
   SearchHit, Series, Source, SourceSummary, StarterQuestions, Status, Subgraph, TimelineEntry,
 } from '../shared/types.ts';
 
@@ -174,6 +174,8 @@ const STALE_TITLES: [string, number][] = [['Ship the side project', 61], ['Month
 const byId = (id: string) => G.nodes.find((n) => n.id === id);
 /** What the Inbox's "Maybe the same" card lists in the mock: two titles, the first being the one to keep. */
 const DUP_TITLES: [string, string, DuplicatePair['why']][] = [['Weekly review', 'Monthly budget review', 'similar'], ['Sleep by 11', 'Sleep debt', 'similar'], ['Run a 10k', 'Morning walk', 'similar']];
+/** Three nodes the "Maybe the same" card offers as one group in the mock, the first being the one to keep. */
+const DUP_GROUP = ['Social battery', 'Logic-first', 'The dam'];
 const ref = (n: GraphNode): NodeRef => ({ id: n.id, title: n.title, kind: n.kind, status: n.status });
 const titleId = (t: string) => G.nodes.find((n) => n.title === t)!.id;
 
@@ -335,7 +337,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string> }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -512,7 +514,20 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
           const [a, b] = [byId(titleId(k))!, byId(titleId(o))!];
           return { id: [a.id, b.id].sort().join('~'), why, nodes: [{ node: a, entries: 2 }, { node: b, entries: 0 }] } satisfies DuplicatePair;
         }).filter((p) => !out.has(p.id) && !p.nodes.some((s) => s.node.id in state.dups.merged));
-    return { body: { total: pairs.length, dismissed: out.size, pairs } satisfies DuplicateList };
+    const gid = DUP_GROUP.map(titleId).sort().join('~');
+    const groups: DuplicateGroup[] =
+      state.emptyMode || state.dups.groupOff || DUP_GROUP.some((t) => titleId(t) in state.dups.merged)
+        ? []
+        : [{ id: gid, why: 'meaning', nodes: DUP_GROUP.map((t, i) => ({ node: byId(titleId(t))!, entries: 3 - i })) }];
+    return { body: { total: pairs.length + groups.length, dismissed: out.size, pairs, groups } satisfies DuplicateList };
+  }
+  if (method === 'POST' && seg[0] === 'duplicates' && seg[1] === 'not-same-group') {
+    if (seg[2] === 'undo') {
+      state.dups.groupOff = false;
+      return { body: { ok: true } };
+    }
+    state.dups.groupOff = true;
+    return { body: { count: 3, at: iso(0) } };
   }
   if (seg[0] === 'duplicates' && seg[3] === 'not-same') {
     const id = [seg[1], seg[2]].sort().join('~');
@@ -1063,7 +1078,11 @@ async function main() {
         await tabTo('inbox');
         await see('[data-testid="dup-card"]', 'the Maybe the same card in the Inbox');
         const pairs = page.locator('[data-testid="dup-pair"]');
-        if ((await pairs.count()) !== 2) throw new Error(`${await pairs.count()} pairs show before "Show more", expected 2`);
+        // The group comes first, then the first pair: two cards before "Show more".
+        const group = page.locator('[data-testid="dup-group"]');
+        if ((await group.count()) !== 1 || (await pairs.count()) !== 1) throw new Error(`${await group.count()} groups and ${await pairs.count()} pairs show before "Show more", expected 1 and 1`);
+        const groupText = (await group.innerText()).replace(/\s+/g, ' ');
+        if (!/Similar notes · 3 together.*Social battery.*Logic-first.*The dam/.test(groupText)) throw new Error(`the group reads "${groupText}"`);
         const first = (await pairs.first().innerText()).replace(/\s+/g, ' ');
         if (!/Similar names.*Weekly review.*2 log entries.*Monthly budget review/.test(first)) throw new Error(`the first pair reads "${first}"`);
         await page.locator('[data-testid="dup-all"]').click();
@@ -1071,6 +1090,22 @@ async function main() {
         await page.locator('[data-testid="dup-card"]').scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
         await shot('inbox-duplicates');
+
+        // A group: Not the same hides all of it, Undo brings it back, Keep this merges every other one in a single change.
+        const groupId = DUP_GROUP.map(titleId).sort().join('~');
+        await page.locator(`[data-testid="dup-group"][data-id="${groupId}"] [data-testid="dup-not-same"]`).click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="dup-group"]')`, undefined, { timeout: 5000 });
+        if (!state.dups.groupOff) throw new Error('Not the same on a group did not reach the server');
+        await page.locator('.toast').last().getByRole('button', { name: 'Undo' }).click();
+        await see('[data-testid="dup-group"]', 'the group back after Undo on Not the same');
+        if (state.dups.groupOff) throw new Error('Undo did not take the group mark back');
+        const keepNode = titleId(DUP_GROUP[0]);
+        await page.locator(`[data-testid="dup-group"] [data-testid="dup-side"][data-id="${keepNode}"] [data-testid="dup-keep"]`).click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="dup-group"]')`, undefined, { timeout: 5000 });
+        for (const other of DUP_GROUP.slice(1)) if (state.dups.merged[titleId(other)] !== keepNode) throw new Error(`the merge sent was ${JSON.stringify(state.dups.merged)}`);
+        const groupToast = await page.locator('.toast').last().innerText();
+        if (!groupToast.includes('Merged 2 others into "Social battery"')) throw new Error(`the toast reads "${groupToast}"`);
+        state.dups.merged = {};
 
         // Not the same, then Undo from the toast.
         const sleepId = [titleId('Sleep by 11'), titleId('Sleep debt')].sort().join('~');
@@ -1098,7 +1133,7 @@ async function main() {
         if (title !== 'Weekly review') throw new Error(`the row opened "${title}"`);
         await page.locator('[data-testid="sheet-close"]').click();
         await page.waitForTimeout(250);
-        state.dups = { notSame: [], back: [], merged: {} };
+        state.dups = { notSame: [], back: [], merged: {}, groupOff: false };
       });
 
       await step('talk-desktop', async () => {
