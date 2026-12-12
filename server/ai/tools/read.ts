@@ -23,7 +23,7 @@ async function hiddenAmong(storage: Storage, ids: string[]): Promise<Set<string>
 }
 
 /** The text of every node hidden from WHO, so raw query results can be checked against it. */
-async function privateText(storage: Storage): Promise<PrivateText> {
+export async function privateText(storage: Storage): Promise<PrivateText> {
   const out = emptyPrivateText();
   const all = await storage.listNodes({ limit: 5000 });
   for (const n of all) {
@@ -89,7 +89,7 @@ registerTool({
       linksTotal: d.links.length,
       entries: d.entries.slice(0, 15).map((e) => ({ date: e.date, text: trim(e.text, 200), value: e.value, unit: e.unit })),
       entriesTotal: d.entries.length,
-      sources: d.citations.slice(0, 5).map((c) => ({ source: c.sourceTitle, quote: trim(c.quote, 160) })),
+      sources: d.citations.slice(0, 5).map((c) => ({ sourceId: c.sourceId, source: c.sourceTitle, quote: trim(c.quote, 160) })),
     };
     return { output: out, touched: [d.node.id], summary: `Read "${raw.node.title}"` };
   },

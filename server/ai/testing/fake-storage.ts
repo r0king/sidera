@@ -42,6 +42,7 @@ export class FakeStorage implements Storage {
   state: State = { nodes: new Map(), links: [], entries: [], cites: new Map() };
   sources = new Map<string, Source>();
   changes: Change[] = [];
+  private touchedBy = new Map<string, string[]>();
   snapshots = new Map<string, State>();
   docs = new Map<string, Map<string, { v: unknown; t: number }>>();
   clock = 0;
@@ -335,6 +336,7 @@ export class FakeStorage implements Storage {
     };
     this.changes.push(change);
     this.snapshots.set(change.id, before);
+    this.touchedBy.set(change.id, [...touched]);
     return { change, idMap, touched: [...touched] };
   }
   async undo(changeId: string): Promise<Change> {
@@ -347,7 +349,13 @@ export class FakeStorage implements Storage {
     change.undoneAt = new Date().toISOString();
     return change;
   }
-  async listChanges(): Promise<Change[]> { return [...this.changes].reverse(); }
+  async listChanges(opts: { limit?: number } = {}): Promise<Change[]> { return [...this.changes].reverse().slice(0, opts.limit ?? 50); }
+  async changeNodes(changeIds: string[]): Promise<Map<string, string[]>> {
+    return new Map(changeIds.flatMap((id) => (this.touchedBy.has(id) ? [[id, this.touchedBy.get(id)!] as const] : [])));
+  }
+  async sourceQuotes(sourceId: string): Promise<{ nodeId: string; quote: string }[]> {
+    return [...this.state.cites].flatMap(([nodeId, list]) => list.filter((c) => c.sourceId === sourceId).map((c) => ({ nodeId, quote: c.quote })));
+  }
 
   // ---- docs
   async putDoc<T>(collection: string, id: string, value: T) {

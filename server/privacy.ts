@@ -11,6 +11,7 @@
 import type {
   Audience, Citation, GraphLink, GraphNode, LogEntry, NodeDetail, NodeRef, PathResult, SearchHit, Subgraph, TimelineEntry,
 } from '../shared/types.ts';
+import { normaliseForQuote } from './ai/text.ts';
 import { getSettings } from './config.ts';
 
 export const AUDIENCES: readonly Audience[] = ['ai', 'share'];
@@ -142,6 +143,17 @@ function leaks(value: string, p: PrivateText): boolean {
     if (s.length >= MIN_CONTAINED && v.includes(s)) return true;
   }
   return false;
+}
+
+const flat = (s: string) => normaliseForQuote(s).toLowerCase();
+
+/**
+ * Does a piece of free text (a change summary, a source) mention anything a hidden node holds? Line breaks
+ * and quote-mark style are ignored.
+ */
+export function mentionsPrivate(text: string, p: PrivateText): boolean {
+  if (!p.strings.length) return false;
+  return leaks(flat(text), { ids: p.ids, strings: p.strings.map(flat) });
 }
 
 /** Replaces, anywhere in a value, what belongs to a hidden node: its objects, and text equal to or containing its text. */

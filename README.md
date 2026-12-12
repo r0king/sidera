@@ -91,7 +91,9 @@ claude mcp add --transport http sidera https://<your-host>/mcp --header "Authori
 
 For clients that only speak stdio, `scripts/mcp-stdio.ts` bridges to the HTTP endpoint (set `SIDERA_TOKEN`, and `SIDERA_URL`, the site address without `/mcp`, if it is not `http://localhost:4680`).
 
-Tools: `graph_overview`, `search`, `get_node`, `neighbours`, `find_path`, `timeline`, `graph_query`. A *write* key also gets `propose_changes`, which only puts a checklist in your Inbox (from "From <key name>"); nothing is written until you accept. Private nodes are hidden from MCP clients exactly as from Claude (and "Claude sees everything" lifts it the same way). Code: `server/mcp/mcp.ts`.
+Tools: `graph_overview`, `search`, `get_node`, `neighbours`, `find_path`, `timeline`, `graph_query`, `recent_changes`, `get_source_excerpt`. A *write* key also gets `propose_changes`, which only puts a checklist in your Inbox (from "From <key name>"); nothing is written until you accept. Private nodes are hidden from MCP clients exactly as from Claude (and "Claude sees everything" lifts it the same way). Code: `server/mcp/mcp.ts`.
+
+`recent_changes` lists what changed, newest first (or since a date): who made each change, its one-line summary and the nodes involved. `get_source_excerpt` quotes the passages a node came from, word for word, with a little of the text around each. Both hold back when in doubt: a summary is not shown if its change involved anything private or since removed (or names something private), and the surrounding text is not shown if anything of that kind is connected to the source. Code: `server/mcp/history-tools.ts`.
 
 ## Share to Sidera (phone)
 

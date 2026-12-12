@@ -47,6 +47,16 @@ export interface Storage {
    * was unavailable when it was saved) is left out. Optional: an engine without vectors leaves it undefined.
    */
   nodeVectors?(ids: string[]): Promise<Map<string, number[]>>;
+  /**
+   * The ids of the nodes each change created, edited, linked or removed, by change id. Optional: without it,
+   * other AI tools are not shown change summaries, since there is no way to tell what they are about.
+   */
+  changeNodes?(changeIds: string[]): Promise<Map<string, string[]>>;
+  /**
+   * Every passage any node or log entry quotes from one source, with the node it belongs to. Optional:
+   * without it, other AI tools get quotes without the text around them.
+   */
+  sourceQuotes?(sourceId: string): Promise<{ nodeId: string; quote: string }[]>;
   /** Numbers over time from a node's log, one series per unit. */
   series(nodeId: string): Promise<Series[]>;
   digest(from: string, to: string): Promise<Digest>;

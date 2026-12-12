@@ -6,6 +6,7 @@ import { FakeStorage } from '../ai/testing/fake-storage.ts';
 import { clearPassword, createToken, resetAuthCache } from '../auth/auth.ts';
 import { saveSettings } from '../config.ts';
 import { buildApp } from '../main.ts';
+import { withStorage } from '../storage/testkit.ts';
 import { toolNames } from './mcp.ts';
 
 let storage: FakeStorage;
@@ -87,7 +88,7 @@ test('GET and DELETE are told this server answers POST only', async () => {
 test('tools/list: read tokens get the read tools with schemas; write tokens also get propose_changes', async () => {
   const names = (list: any) => list.tools.map((t: any) => t.name).sort();
   const asRead = await result(await rpc('tools/list'));
-  assert.deepEqual(names(asRead), ['find_path', 'get_node', 'graph_overview', 'graph_query', 'neighbours', 'search', 'timeline']);
+  assert.deepEqual(names(asRead), ['find_path', 'get_node', 'get_source_excerpt', 'graph_overview', 'graph_query', 'neighbours', 'recent_changes', 'search', 'timeline']);
   for (const t of asRead.tools) {
     assert.equal(t.inputSchema.type, 'object', t.name);
     assert.equal(t.inputSchema.$schema, undefined);
@@ -164,4 +165,147 @@ test('proposing about a private node cannot change what the AI may not read', as
 test('MCP refuses other sites like the API does', async () => {
   const r = await rpc('ping', undefined, read, { origin: 'https://evil.example' });
   assert.equal(r.status, 403);
+});
+
+// ---------------------------------------------------------------- recent_changes and get_source_excerpt
+
+const TEXT = 'Monday. I want to practise Spanish every single day. Lisbon is booked for May, and I am looking forward to it.';
+const QUOTE = 'practise Spanish every single day';
+
+/** A source, and a node that quotes it, added the way an accepted proposal adds one. */
+async function ingested(text = TEXT) {
+  const { source } = await storage.addSource({ title: 'Diary', text, kind: 'paste' });
+  const r = await storage.applyChange({
+    actor: 'ai', summary: 'Added from: Diary (1 new)', sourceId: source.id,
+    ops: [{ op: 'createNode', tempId: 'tmp:s', title: 'Spanish practice', kind: 'habit', cite: { sourceId: source.id, quote: QUOTE } }],
+  });
+  return { sourceId: source.id, nodeId: r.idMap['tmp:s'] };
+}
+
+test('recent_changes: newest first, with who, what and which nodes, and undone ones marked', async () => {
+  const { sourceId, nodeId } = await ingested();
+  const second = await storage.applyChange({ actor: 'user', summary: 'Set Learn Spanish to done', ops: [{ op: 'updateNode', id: 'n_pub00001', patch: { status: 'done' } }] });
+
+  const all = (await callTool('recent_changes', {})).data;
+  assert.equal(all.more, false);
+  assert.deepEqual(all.changes.map((c: any) => c.summary), ['Set Learn Spanish to done', 'Added from: Diary (1 new)']);
+  assert.equal(all.changes[0].by, 'person');
+  assert.equal(all.changes[1].by, 'ai');
+  assert.equal(all.changes[1].sourceId, sourceId);
+  assert.deepEqual(all.changes[1].added, { nodes: 1, links: 0, entries: 0 });
+  assert.deepEqual(all.changes[1].nodes, [{ id: nodeId, title: 'Spanish practice', kind: 'habit' }]);
+
+  const one = (await callTool('recent_changes', { limit: 1 })).data;
+  assert.equal(one.changes.length, 1);
+  assert.equal(one.more, true);
+
+  await storage.undo(second.change.id);
+  assert.equal((await callTool('recent_changes', {})).data.changes[0].undone, true);
+  assert.equal((await callTool('recent_changes', { since: '2000-01-01' })).data.changes.length, 2);
+  assert.equal((await callTool('recent_changes', { since: '2999-01-01' })).data.changes.length, 0);
+  assert.equal((await callTool('recent_changes', { since: 'last week' })).isError, true);
+});
+
+test('recent_changes never shows a summary about something private or removed, or one that names it', async () => {
+  const apply = (summary: string, ops: any[]) => storage.applyChange({ actor: 'user', summary, ops });
+  await apply('Edit Therapy notes', [{ op: 'updateNode', id: 'n_priv0001', patch: { notes: 'Very personal.' } }]);
+  await apply('Linked Learn Spanish to Therapy notes', [{ op: 'createLink', from: 'n_pub00001', to: 'n_priv0001', type: 'RELATES_TO' }]);
+  await apply('Noted after THERAPY\nnotes', [{ op: 'updateNode', id: 'n_pub00001', patch: { notes: 'Daily.' } }]);
+
+  const res = await callTool('recent_changes', {});
+  assert.ok(!/therapy/i.test(res.text) && !res.text.includes('Very personal'), res.text);
+  for (const c of res.data.changes) {
+    assert.equal(c.summary, null);
+    assert.match(c.summaryNote, /private/);
+  }
+  assert.deepEqual(res.data.changes[2].nodes, [{ id: 'n_priv0001', title: 'Private note', kind: 'note' }]);
+
+  storage.state.nodes.delete('n_priv0001');
+  const gone = (await callTool('recent_changes', {})).data;
+  assert.equal(gone.changes[2].summary, null, 'a removed node may have been private');
+
+  saveSettings({ privacy: { aiSeesAll: true } });
+  assert.equal((await callTool('recent_changes', {})).data.changes[2].summary, 'Edit Therapy notes');
+});
+
+test('get_source_excerpt quotes the passage word for word, with the text around it', async () => {
+  const { sourceId, nodeId } = await ingested();
+  const res = (await callTool('get_source_excerpt', { nodeId })).data;
+  assert.equal(res.passages.length, 1);
+  const p = res.passages[0];
+  assert.equal(p.sourceId, sourceId);
+  assert.equal(p.source, 'Diary');
+  assert.equal(p.quote, QUOTE);
+  assert.equal(p.before + p.quote + p.after, TEXT);
+
+  const short = (await callTool('get_source_excerpt', { nodeId, context: 12 })).data.passages[0];
+  assert.equal(short.before, '…I want to ', 'cut at a space');
+  assert.equal(short.after, '. Lisbon is…');
+  const bare = (await callTool('get_source_excerpt', { nodeId, context: 0 })).data.passages[0];
+  assert.equal(bare.before, undefined);
+  assert.equal(bare.surroundingText, undefined);
+
+  assert.equal((await callTool('get_node', { id: nodeId })).data.sources[0].sourceId, sourceId);
+  assert.deepEqual((await callTool('get_source_excerpt', { nodeId: 'n_pub00001' })).data.passages, []);
+  const other = await callTool('get_source_excerpt', { nodeId: 'n_pub00001', sourceId });
+  assert.deepEqual(other.data.passages, []);
+  assert.ok(!other.text.includes('Diary') && !other.text.includes('Lisbon'), 'nothing about a source the node never quoted');
+  assert.match((await callTool('get_source_excerpt', { nodeId: 'n_nothing1' })).data.error, /No node/);
+});
+
+test('get_source_excerpt keeps the text around a quote when anything private is connected to the source', async () => {
+  const leaks = (t: string) => t.includes('Lisbon') || t.includes('Monday');
+  const excerpt = async (nodeId: string) => callTool('get_source_excerpt', { nodeId });
+  const assertQuoteOnly = async (nodeId: string, why: string) => {
+    const res = await excerpt(nodeId);
+    assert.equal(res.data.passages[0].quote, QUOTE, why);
+    assert.ok(!leaks(res.text), why);
+    assert.match(res.data.passages[0].surroundingText, /Not shown/);
+  };
+
+  // A private node quotes the same source.
+  const a = await ingested();
+  storage.state.cites.set('n_priv0001', [{ sourceId: a.sourceId, sourceTitle: 'Diary', quote: 'Lisbon is booked for May' }]);
+  await assertQuoteOnly(a.nodeId, 'another node from this source is private');
+  const own = await excerpt('n_priv0001');
+  assert.deepEqual(own.data.passages, []);
+  assert.ok(!own.text.includes('Lisbon') && !own.text.includes('Therapy'), own.text);
+  storage.state.cites.delete('n_priv0001');
+  assert.ok(leaks((await excerpt(a.nodeId)).text), 'open again once nothing private is connected');
+
+  // The source names a private node, without quoting it.
+  const b = await ingested(TEXT + ' See therapy\nnotes.');
+  await assertQuoteOnly(b.nodeId, 'the text names a private node');
+
+  // A node made from the source has since been removed.
+  const c = await ingested(TEXT + ' Again.');
+  const extra = await storage.applyChange({ actor: 'ai', summary: 'More', sourceId: c.sourceId, ops: [{ op: 'createNode', tempId: 'tmp:x', title: 'Gone', kind: 'note' }] });
+  storage.state.nodes.delete(extra.idMap['tmp:x']);
+  await assertQuoteOnly(c.nodeId, 'a node from this source is gone');
+
+  saveSettings({ privacy: { aiSeesAll: true } });
+  assert.ok(leaks((await excerpt(b.nodeId)).text));
+});
+
+test('both tools work on the real database, including quotes behind log entries', async () => {
+  await withStorage(async (box) => {
+    app = buildApp({ storage: box.storage });
+    read = createToken('Real', 'read').token;
+    const { source } = await box.storage.addSource({ title: 'Diary', text: TEXT, kind: 'paste' });
+    const r = await box.storage.applyChange({
+      actor: 'ai', summary: 'Added from: Diary', sourceId: source.id,
+      ops: [
+        { op: 'createNode', tempId: 'tmp:s', title: 'Spanish practice', kind: 'habit' },
+        { op: 'addEntry', nodeId: 'tmp:s', date: '2026-05-04', text: 'Booked the trip.', cite: { sourceId: source.id, quote: 'Lisbon is booked for May' } },
+      ],
+    });
+    const nodeId = r.idMap['tmp:s'];
+    const changes = (await callTool('recent_changes', { limit: 1 })).data.changes;
+    assert.equal(changes[0].summary, 'Added from: Diary');
+    assert.deepEqual(changes[0].nodes.map((n: any) => n.id), [nodeId]);
+    const passages = (await callTool('get_source_excerpt', { nodeId, sourceId: source.id })).data.passages;
+    assert.equal(passages[0].quote, 'Lisbon is booked for May');
+    assert.ok(passages[0].before.includes('Monday'));
+    assert.deepEqual(await box.storage.sourceQuotes!(source.id), [{ nodeId, quote: 'Lisbon is booked for May' }]);
+  });
 });

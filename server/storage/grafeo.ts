@@ -207,6 +207,24 @@ export class GrafeoStorage implements Storage {
     return out;
   }
 
+  async changeNodes(changeIds: string[]): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    for (let i = 0; i < changeIds.length; i += 200) {
+      const part = changeIds.slice(i, i + 200);
+      for (const r of await rows(this.dbx, 'MATCH (c:Change) WHERE c.id IN $ids RETURN c.id AS id, c.touched AS touched', { ids: part })) {
+        out.set(r.id as string, JSON.parse((r.touched as string) || '[]') as string[]);
+      }
+    }
+    return out;
+  }
+
+  async sourceQuotes(sourceId: string): Promise<{ nodeId: string; quote: string }[]> {
+    const held = async (match: string, nodeId: string) =>
+      (await rows(this.dbx, `MATCH (h:${match})-[c:FROM_SOURCE]->(s:Source {id: $id}) RETURN ${nodeId} AS nodeId, c.quote AS quote`, { id: sourceId }))
+        .map((r) => ({ nodeId: r.nodeId as string, quote: (r.quote as string) ?? '' }));
+    return [...(await held('Thing', 'h.id')), ...(await held('Entry', 'h.nodeId'))];
+  }
+
   async listNodes(filter: { kind?: string; status?: Status; areaId?: string; limit?: number; offset?: number } = {}): Promise<GraphNode[]> {
     const kind = filter.kind ? filter.kind.trim().toLowerCase() : null;
     const limit = clamp(filter.limit ?? 200, 1, 5000);

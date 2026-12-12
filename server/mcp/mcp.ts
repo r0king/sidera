@@ -19,16 +19,20 @@ import { bearer, checkToken } from '../auth/auth.ts';
 import { getSettings } from '../config.ts';
 import type { AppContext } from '../context.ts';
 import { canSee, privateTitle } from '../privacy.ts';
+import { recentChangesDef, sourceExcerptDef } from './history-tools.ts';
 
 export const SERVER_INFO = { name: 'sidera', version: '1.0.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const INSTRUCTIONS =
   "Sidera is the person's private life graph: nodes (people, projects, goals, events, notes...) joined by typed links, with dated log entries. " +
-  'Start with graph_overview, then search and get_node. Write nothing yourself: propose_changes puts a checklist in their Inbox and they decide. ' +
+  'Start with graph_overview, then search and get_node. recent_changes shows what is new, and get_source_excerpt quotes where a node came from. Write nothing yourself: propose_changes puts a checklist in their Inbox and they decide. ' +
   'Some nodes are private and appear only as "Private <kind>"; never try to work around that.';
 
-/** The tools an MCP client sees: the read tools the AI already uses, plus an overview and propose_changes. */
+/**
+ * The tools an MCP client sees from the AI's own registry: the read tools and propose_changes. The overview
+ * (below), recent_changes and get_source_excerpt (history-tools.ts) are for MCP clients only.
+ */
 const EXPOSED = ['search', 'get_node', 'neighbours', 'find_path', 'timeline', 'graph_query', 'propose_changes'];
 
 interface McpTool {
@@ -63,7 +67,7 @@ const overviewDef: ToolDef = {
 };
 
 function defs(): Map<string, ToolDef> {
-  const out = new Map<string, ToolDef>([[overviewDef.name, overviewDef]]);
+  const out = new Map<string, ToolDef>([overviewDef, recentChangesDef, sourceExcerptDef].map((d) => [d.name, d as ToolDef]));
   for (const d of listToolDefs()) if (EXPOSED.includes(d.name)) out.set(d.name, d);
   return out;
 }
