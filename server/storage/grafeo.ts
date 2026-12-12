@@ -196,6 +196,17 @@ export class GrafeoStorage implements Storage {
     return out;
   }
 
+  async nodeVectors(ids: string[]): Promise<Map<string, number[]>> {
+    const out = new Map<string, number[]>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const part = ids.slice(i, i + 200);
+      for (const r of await rows(this.dbx, 'MATCH (n:Thing) WHERE n.id IN $ids AND n.embedding IS NOT NULL RETURN n.id AS id, n.embedding AS e', { ids: part })) {
+        if (Array.isArray(r.e) && r.e.length > 0) out.set(r.id as string, r.e as number[]);
+      }
+    }
+    return out;
+  }
+
   async listNodes(filter: { kind?: string; status?: Status; areaId?: string; limit?: number; offset?: number } = {}): Promise<GraphNode[]> {
     const kind = filter.kind ? filter.kind.trim().toLowerCase() : null;
     const limit = clamp(filter.limit ?? 200, 1, 5000);

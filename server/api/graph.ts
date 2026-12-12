@@ -64,7 +64,7 @@ export function graphRoutes(ctx: AppContext): Hono {
   const { storage } = ctx;
   const app = new Hono();
   let embedder: Embedder | undefined = ctx.embedder;
-  const meaningIndex = createMeaningIndex(() => (embedder ??= createEmbedder()));
+  const meaningIndex = createMeaningIndex(() => (embedder ??= createEmbedder()), { stored: storage.nodeVectors?.bind(storage) });
 
   app.get('/api/overview', async (c) => c.json(await storage.overview({ limit: intParam(c, 'limit', 0, 2000) })));
 

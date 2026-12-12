@@ -2,7 +2,7 @@
 // more, with Keep this (an ordinary merge of everything else into it, in History and undoable) and Not the
 // same (only hides them). Names are checked at once; notes are then read by meaning in the background.
 import { useEffect, useState } from 'react';
-import type { DuplicateList, DuplicatePair, DuplicateSide } from '../../../shared/types.ts';
+import type { DuplicateDetail, DuplicateList, DuplicatePair, DuplicateSide } from '../../../shared/types.ts';
 import { api, errorMessage, isCode } from '../api.ts';
 import { commit, conflictText, openNode, undoChange } from '../actions.ts';
 import { KindIcon } from '../KindIcon.tsx';
@@ -28,13 +28,20 @@ interface Entry {
   id: string;
   group: boolean;
   why: DuplicatePair['why'];
+  detail?: DuplicateDetail;
   nodes: DuplicateSide[];
+}
+
+/** "88% alike. Both mention lake, walk." Says why notes were offered, so a wrong match is easy to spot. */
+function detailText(d: DuplicateDetail): string {
+  const alike = `${d.closeness}% alike.`;
+  return d.shared.length ? `${alike} Both mention ${d.shared.join(', ')}.` : `${alike} Few words in common; the meaning is close.`;
 }
 
 function entriesOf(list: DuplicateList): Entry[] {
   return [
-    ...list.groups.map((g) => ({ id: g.id, group: true, why: g.why, nodes: g.nodes })),
-    ...list.pairs.map((p) => ({ id: p.id, group: false, why: p.why, nodes: [...p.nodes] })),
+    ...list.groups.map((g) => ({ id: g.id, group: true, why: g.why, detail: g.detail, nodes: g.nodes })),
+    ...list.pairs.map((p) => ({ id: p.id, group: false, why: p.why, detail: p.detail, nodes: [...p.nodes] })),
   ];
 }
 
@@ -158,6 +165,11 @@ export function DuplicatesCard() {
           {shown.map((e) => (
             <li key={e.id} className="dup-pair" data-testid={e.group ? 'dup-group' : 'dup-pair'} data-id={e.id}>
               <span className="dup-why muted small-text">{e.group ? `${WHY[e.why]} · ${e.nodes.length} together` : WHY[e.why]}</span>
+              {e.detail && (
+                <span className="dup-why muted small-text" data-testid="dup-detail">
+                  {detailText(e.detail)}
+                </span>
+              )}
               {e.nodes.map((s, i) => (
                 <div key={s.node.id} className="dup-side" data-testid="dup-side" data-id={s.node.id}>
                   <button type="button" className="stale-open" onClick={() => openNode(s.node.id)}>

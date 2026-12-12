@@ -2,7 +2,7 @@
 // ordinary mergeNodes op, in History and undoable) or marked "not the same".
 // Built only on Storage.listNodes, getNode and the small-docs store, so any storage engine gets it for free.
 // A "not the same" mark is a doc, not a graph change.
-import type { DuplicateDismissal, DuplicateGroup, DuplicateList, DuplicatePair, DuplicateSide, GraphNode } from '../shared/types.ts';
+import type { DuplicateDetail, DuplicateDismissal, DuplicateGroup, DuplicateList, DuplicatePair, DuplicateSide, GraphNode } from '../shared/types.ts';
 import type { MeaningIndex } from './duplicates-meaning.ts';
 import type { Storage } from './storage/types.ts';
 import { StorageError } from './storage/types.ts';
@@ -94,7 +94,7 @@ interface Item {
   loose: string;
 }
 
-type Found = { a: GraphNode; b: GraphNode; why: DuplicatePair['why']; score?: number };
+type Found = { a: GraphNode; b: GraphNode; why: DuplicatePair['why']; score?: number; shared?: string[] };
 
 /**
  * Likely pairs in the graph, unsorted. Same names match across kinds; the same words and a one-letter
@@ -168,8 +168,19 @@ async function sidesOf(storage: DupStorage, nodes: GraphNode[]): Promise<Duplica
   return sides.sort((x, y) => y.node.degree + y.entries - (x.node.degree + x.entries) || x.node.createdAt.localeCompare(y.node.createdAt) || x.node.id.localeCompare(y.node.id));
 }
 
+/** "88% alike, both say: lake, walk". For a group: the weakest link, and the words every link shares. */
+function detailOf(p: Found): DuplicateDetail {
+  return { closeness: Math.round((p.score ?? 0) * 100), shared: p.shared ?? [] };
+}
+
+function groupDetail(links: Found[]): DuplicateDetail {
+  const all = links.filter((p) => p.why === 'meaning').map(detailOf);
+  const shared = all.length ? all[0].shared.filter((w) => all.every((d) => d.shared.includes(w))) : [];
+  return { closeness: all.length ? Math.min(...all.map((d) => d.closeness)) : 0, shared };
+}
+
 /** Splits the pairs into those that stand alone and clusters of three or more nodes that all link up. */
-function cluster(found: Found[]): { alone: Found[]; groups: { nodes: GraphNode[]; why: DuplicatePair['why'] }[] } {
+function cluster(found: Found[]): { alone: Found[]; groups: { nodes: GraphNode[]; why: DuplicatePair['why']; detail?: DuplicateDetail }[] } {
   const parent = new Map<string, string>();
   const find = (x: string): string => {
     let r = x;
@@ -193,12 +204,13 @@ function cluster(found: Found[]): { alone: Found[]; groups: { nodes: GraphNode[]
     else members.set(root, [id]);
   }
   const grouped = new Set<string>();
-  const groups: { nodes: GraphNode[]; why: DuplicatePair['why'] }[] = [];
+  const groups: { nodes: GraphNode[]; why: DuplicatePair['why']; detail?: DuplicateDetail }[] = [];
   for (const [root, ids] of members) {
     if (ids.length < 3 || ids.length > MAX_GROUP) continue;
     grouped.add(root);
-    const whys = found.filter((p) => find(p.a.id) === root).map((p) => p.why);
-    groups.push({ nodes: ids.map((id) => byId.get(id)!), why: whys.sort((x, y) => WHY_ORDER[x] - WHY_ORDER[y])[0] });
+    const inGroup = found.filter((p) => find(p.a.id) === root);
+    const why = inGroup.map((p) => p.why).sort((x, y) => WHY_ORDER[x] - WHY_ORDER[y])[0];
+    groups.push({ nodes: ids.map((id) => byId.get(id)!), why, ...(why === 'meaning' ? { detail: groupDetail(inGroup) } : {}) });
   }
   return { alone: found.filter((p) => !grouped.has(find(p.a.id))), groups };
 }
@@ -223,7 +235,7 @@ export async function likelyDuplicates(storage: DupStorage, opts: { limit?: numb
   if (opts.meaning) {
     const have = new Set(found.map((p) => pairId(p.a.id, p.b.id)));
     const res = await opts.meaning.scan(nodes, (a, b) => have.has(pairId(a.id, b.id)) || dismissed.has(pairId(a.id, b.id)));
-    for (const m of res.matches) found.push({ a: m.a, b: m.b, why: 'meaning', score: m.score });
+    for (const m of res.matches) found.push({ a: m.a, b: m.b, why: 'meaning', score: m.score, shared: m.shared });
     meaning = { checked: res.checked, of: res.of, ...(res.failed ? { failed: true } : {}) };
   }
 
@@ -237,7 +249,7 @@ export async function likelyDuplicates(storage: DupStorage, opts: { limit?: numb
       score: p.score ?? 1,
       make: async () => {
         const sides = await sidesOf(storage, [p.a, p.b]);
-        return { pair: { id: pairId(p.a.id, p.b.id), why: p.why, nodes: [sides[0], sides[1]] } };
+        return { pair: { id: pairId(p.a.id, p.b.id), why: p.why, ...(p.why === 'meaning' ? { detail: detailOf(p) } : {}), nodes: [sides[0], sides[1]] } };
       },
     });
   }
@@ -246,7 +258,7 @@ export async function likelyDuplicates(storage: DupStorage, opts: { limit?: numb
       why: g.why,
       sort: g.nodes.map((n) => n.title).sort()[0],
       score: 1,
-      make: async () => ({ group: { id: g.nodes.map((n) => n.id).sort().join('~'), why: g.why, nodes: await sidesOf(storage, g.nodes) } }),
+      make: async () => ({ group: { id: g.nodes.map((n) => n.id).sort().join('~'), why: g.why, ...(g.detail ? { detail: g.detail } : {}), nodes: await sidesOf(storage, g.nodes) } }),
     });
   }
   cards.sort((x, y) => WHY_ORDER[x.why] - WHY_ORDER[y.why] || y.score - x.score || x.sort.localeCompare(y.sort));

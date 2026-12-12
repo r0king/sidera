@@ -4,7 +4,7 @@ import type { ApiError, ApplyResult, DuplicateDismissal, DuplicateList, GraphNod
 import { FakeStorage } from './ai/testing/fake-storage.ts';
 import { buildApp } from './main.ts';
 import { dismissGroup, dismissPair, editDistance, findPairs, likelyDuplicates, looseKey, normTitle, pairId, undismissGroup, undismissPair } from './duplicates.ts';
-import { createMeaningIndex } from './duplicates-meaning.ts';
+import { createMeaningIndex, sharedWords } from './duplicates-meaning.ts';
 import { hashEmbedder } from './embed/index.ts';
 import { withStorage } from './storage/testkit.ts';
 
@@ -258,6 +258,89 @@ test('notes that say the same thing are offered by meaning, once, in slices', as
   assert.equal((await likelyDuplicates(fs)).meaning, undefined);
 });
 
+test('a notes match says how close it is and which words both use', async () => {
+  const fs = new FakeStorage([]);
+  fs.addNode({ title: 'Lake walk', kind: 'habit', notes: NOTES_A });
+  fs.addNode({ title: 'Morning stroll', kind: 'habit', notes: NOTES_B });
+  fs.addNode({ title: 'Lake walk copy', kind: 'habit', notes: NOTES_A });
+  fs.addNode({ title: 'Dentist', kind: 'task', notes: 'Book a check-up and cleaning with the dentist near the office' });
+  fs.addNode({ title: 'Dentist visit', kind: 'task', notes: 'Book a check-up and a cleaning with the dentist near the office' });
+  const res = await likelyDuplicates(fs, { meaning: createMeaningIndex(() => hashEmbedder()) });
+
+  const dentist = res.pairs.find((p) => p.nodes.some((s) => s.node.title === 'Dentist'))!;
+  assert.equal(dentist.why, 'meaning');
+  assert.ok(dentist.detail && dentist.detail.closeness >= 86 && dentist.detail.closeness <= 100, JSON.stringify(dentist.detail));
+  assert.ok(dentist.detail.shared.includes('dentist') && dentist.detail.shared.includes('cleaning'), dentist.detail.shared.join());
+  assert.ok(!dentist.detail.shared.includes('with'), 'filler words are not offered as a reason');
+  assert.ok(dentist.detail.shared.length <= 6);
+
+  // Three look-alikes are one group; its reason is the weakest link and the words all of them share.
+  assert.equal(res.groups.length, 1);
+  const group = res.groups[0];
+  assert.equal(group.why, 'meaning');
+  assert.ok(group.detail && group.detail.closeness >= 86);
+  assert.ok(group.detail.shared.includes('lake') && group.detail.shared.includes('morning'), group.detail.shared.join());
+
+  // Names alone give no reason to show.
+  const names = new FakeStorage([]);
+  names.addNode({ title: 'Budget', kind: 'task' });
+  names.addNode({ title: 'budget', kind: 'task' });
+  const named = await likelyDuplicates(names, { meaning: createMeaningIndex(() => hashEmbedder()) });
+  assert.equal(named.pairs[0].detail, undefined);
+
+  assert.deepEqual(sharedWords('Walk to the lake, early', 'The Lake walk is early'), ['walk', 'lake', 'early']);
+  assert.deepEqual(sharedWords('Walk', 'Run'), []);
+});
+
+test('vectors the database already holds are used, and only a node without one is read again', async () => {
+  const fs = new FakeStorage([]);
+  const a = fs.addNode({ title: 'Lake walk', kind: 'habit', notes: NOTES_A });
+  const b = fs.addNode({ title: 'Morning stroll', kind: 'habit', notes: NOTES_B });
+  const c = fs.addNode({ title: 'Lake walk again', kind: 'habit', notes: NOTES_A });
+  const hash = hashEmbedder();
+  const held = new Map<string, number[]>();
+  const [va, vb] = await hash.embed([`${a.title}. ${a.notes}`, `${b.title}. ${b.notes}`]);
+  held.set(a.id, va.map((x) => x * 3)); // not length 1: it is made so before comparing
+  held.set(b.id, vb);
+  held.set('gone', va); // not a node: ignored
+  let asked: string[] = [];
+  let read: string[] = [];
+  const index = createMeaningIndex(
+    () => ({ dims: hash.dims, embed: (texts) => { read.push(...texts); return hash.embed(texts); } }),
+    { stored: async (ids) => { asked = ids; return new Map([...held].filter(([id]) => ids.includes(id))); } },
+  );
+  const res = await likelyDuplicates(fs, { meaning: index });
+  assert.deepEqual(asked.sort(), [a.id, b.id, c.id].sort());
+  assert.equal(read.length, 1, 'only the node without a stored vector is read');
+  assert.match(read[0], /^Lake walk again/);
+  assert.deepEqual(res.meaning, { checked: 3, of: 3 });
+  assert.equal(res.groups.length + res.pairs.length > 0, true);
+  const ids = [...res.groups.flatMap((g) => g.nodes), ...res.pairs.flatMap((p) => p.nodes)].map((s) => s.node.id);
+  assert.ok(ids.includes(a.id) && ids.includes(b.id) && ids.includes(c.id));
+
+  // A second look neither asks nor reads again; a changed note is looked up again.
+  asked = [];
+  read = [];
+  await likelyDuplicates(fs, { meaning: index });
+  assert.deepEqual([asked, read], [[], []]);
+  b.notes = 'Totally different: reconcile the bank statements and pay the electricity bill this week';
+  held.set(b.id, (await hash.embed([`${b.title}. ${b.notes}`]))[0]);
+  const after = await likelyDuplicates(fs, { meaning: index });
+  assert.deepEqual(asked, [b.id]);
+  assert.deepEqual(read, []);
+  assert.equal([...after.groups.flatMap((g) => g.nodes), ...after.pairs.flatMap((p) => p.nodes)].some((s) => s.node.id === b.id), false);
+
+  // If the lookup fails, every note is read here instead.
+  const fallback: string[] = [];
+  const broken = createMeaningIndex(
+    () => ({ dims: hash.dims, embed: (texts) => { fallback.push(...texts); return hash.embed(texts); } }),
+    { stored: () => Promise.reject(new Error('no vectors')) },
+  );
+  const again = await likelyDuplicates(fs, { meaning: broken });
+  assert.equal(fallback.length, 3);
+  assert.equal(again.meaning?.failed, undefined);
+});
+
 test('a changed note is read again, and a failing model leaves the name matches alone', async () => {
   const fs = new FakeStorage([]);
   const a = fs.addNode({ title: 'Lake walk', kind: 'habit', notes: NOTES_A });
@@ -323,6 +406,12 @@ test('merging a whole group is one change in History, and Undo brings every copy
     assert.equal(deep.total, 2);
     assert.deepEqual(deep.pairs[0].nodes.map((s) => s.node.id).sort(), [d, e].sort());
     assert.equal(deep.pairs[0].why, 'meaning');
+    assert.ok(deep.pairs[0].detail && deep.pairs[0].detail.closeness >= 86);
+    assert.ok(deep.pairs[0].detail.shared.includes('lake'));
+    // The database holds the vectors it made when the nodes were saved, and nothing for a node without notes.
+    const held = await box.storage.nodeVectors!([a, d, e, 'missing']);
+    assert.deepEqual([...held.keys()].sort(), [a, d, e].sort());
+    assert.ok([...held.values()].every((v) => v.length > 0 && v.every(Number.isFinite)));
 
     // Keep one: the other two merge into it, as one change.
     const keep = quick.groups[0].nodes[0].node.id;

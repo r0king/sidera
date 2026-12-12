@@ -202,6 +202,14 @@ export interface DuplicateSide {
   entries: number;
 }
 
+/** Why notes were offered as alike: how close they are, and the words both texts use. */
+export interface DuplicateDetail {
+  /** How alike the two texts are, as a whole number from 0 to 100. For a group, the weakest link in it. */
+  closeness: number;
+  /** Words that appear in both texts (in every one, for a group), for the card to show. Empty when it matched on meaning alone. */
+  shared: string[];
+}
+
 /** Two nodes that look like the same thing saved twice. */
 export interface DuplicatePair {
   /** The two node ids, sorted, joined with "~". Stable, so a pair can be marked "not the same". */
@@ -211,6 +219,8 @@ export interface DuplicatePair {
    * one-letter difference. "meaning": the notes say much the same thing, in other words.
    */
   why: 'same' | 'similar' | 'meaning';
+  /** Present when `why` is "meaning": how close the notes are and which words they share. */
+  detail?: DuplicateDetail;
   /** The suggested one to keep comes first: more links and log entries, then the older one. */
   nodes: [DuplicateSide, DuplicateSide];
 }
@@ -220,6 +230,7 @@ export interface DuplicateGroup {
   /** The node ids, sorted, joined with "~". */
   id: string;
   why: DuplicatePair['why'];
+  detail?: DuplicateDetail;
   /** The suggested one to keep comes first, like a pair. */
   nodes: DuplicateSide[];
 }

@@ -173,7 +173,7 @@ const G = buildGraph();
 const STALE_TITLES: [string, number][] = [['Ship the side project', 61], ['Monthly budget review', 30], ['Physio exercises', 21], ['Weekly review', 15]];
 const byId = (id: string) => G.nodes.find((n) => n.id === id);
 /** What the Inbox's "Maybe the same" card lists in the mock: two titles, the first being the one to keep. */
-const DUP_TITLES: [string, string, DuplicatePair['why']][] = [['Weekly review', 'Monthly budget review', 'similar'], ['Sleep by 11', 'Sleep debt', 'similar'], ['Run a 10k', 'Morning walk', 'similar']];
+const DUP_TITLES: [string, string, DuplicatePair['why']][] = [['Weekly review', 'Monthly budget review', 'similar'], ['Sleep by 11', 'Sleep debt', 'similar'], ['Run a 10k', 'Morning walk', 'meaning']];
 /** Three nodes the "Maybe the same" card offers as one group in the mock, the first being the one to keep. */
 const DUP_GROUP = ['Social battery', 'Logic-first', 'The dam'];
 const ref = (n: GraphNode): NodeRef => ({ id: n.id, title: n.title, kind: n.kind, status: n.status });
@@ -512,13 +512,13 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
       ? []
       : DUP_TITLES.map(([k, o, why]) => {
           const [a, b] = [byId(titleId(k))!, byId(titleId(o))!];
-          return { id: [a.id, b.id].sort().join('~'), why, nodes: [{ node: a, entries: 2 }, { node: b, entries: 0 }] } satisfies DuplicatePair;
+          return { id: [a.id, b.id].sort().join('~'), why, ...(why === 'meaning' ? { detail: { closeness: 90, shared: ['walk', 'morning'] } } : {}), nodes: [{ node: a, entries: 2 }, { node: b, entries: 0 }] } satisfies DuplicatePair;
         }).filter((p) => !out.has(p.id) && !p.nodes.some((s) => s.node.id in state.dups.merged));
     const gid = DUP_GROUP.map(titleId).sort().join('~');
     const groups: DuplicateGroup[] =
       state.emptyMode || state.dups.groupOff || DUP_GROUP.some((t) => titleId(t) in state.dups.merged)
         ? []
-        : [{ id: gid, why: 'meaning', nodes: DUP_GROUP.map((t, i) => ({ node: byId(titleId(t))!, entries: 3 - i })) }];
+        : [{ id: gid, why: 'meaning', detail: { closeness: 88, shared: [] }, nodes: DUP_GROUP.map((t, i) => ({ node: byId(titleId(t))!, entries: 3 - i })) }];
     return { body: { total: pairs.length + groups.length, dismissed: out.size, pairs, groups } satisfies DuplicateList };
   }
   if (method === 'POST' && seg[0] === 'duplicates' && seg[1] === 'not-same-group') {
@@ -1087,6 +1087,11 @@ async function main() {
         if (!/Similar names.*Weekly review.*2 log entries.*Monthly budget review/.test(first)) throw new Error(`the first pair reads "${first}"`);
         await page.locator('[data-testid="dup-all"]').click();
         if ((await pairs.count()) !== 3) throw new Error('Show more did not show the third pair');
+        // Why notes matched: how close, and which words both use (or that the words differ).
+        if (!/88% alike\. Few words in common/.test(groupText)) throw new Error(`the group does not say why it matched: "${groupText}"`);
+        const third = (await pairs.nth(2).innerText()).replace(/\s+/g, ' ');
+        if (!/Similar notes.*90% alike\. Both mention walk, morning\./.test(third)) throw new Error(`the meaning pair does not say why it matched: "${third}"`);
+        if ((await page.locator('[data-testid="dup-detail"]').count()) !== 2) throw new Error('only notes matches should say why they matched');
         await page.locator('[data-testid="dup-card"]').scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
         await shot('inbox-duplicates');

@@ -42,6 +42,11 @@ export interface Storage {
   /** What the map loads first: every area plus the most connected nodes, and the links among them. */
   overview(opts?: { limit?: number }): Promise<Subgraph>;
   meta(): Promise<Meta>;
+  /**
+   * The meaning vectors the engine already keeps for these nodes, by id. A node without one (the search model
+   * was unavailable when it was saved) is left out. Optional: an engine without vectors leaves it undefined.
+   */
+  nodeVectors?(ids: string[]): Promise<Map<string, number[]>>;
   /** Numbers over time from a node's log, one series per unit. */
   series(nodeId: string): Promise<Series[]>;
   digest(from: string, to: string): Promise<Digest>;
