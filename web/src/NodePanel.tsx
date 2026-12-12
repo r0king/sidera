@@ -5,6 +5,7 @@ import { api, errorMessage } from './api.ts';
 import { clearPath, clearSelection, commit, openSource, selectNode, showMoreLinks, showSubgraphPath, today } from './actions.ts';
 import { AudienceSwitch } from './AudienceSwitch.tsx';
 import { KindIcon } from './KindIcon.tsx';
+import { ExportBox } from './ExportBox.tsx';
 import { OrganiseCard } from './Organise.tsx';
 import { isHiddenFromAi, Lock } from './Lock.tsx';
 import { LinkGroups } from './NodeLinks.tsx';
@@ -211,6 +212,7 @@ function NodePanelFor({ id }: { id: string }) {
 
       <Section title="More">
         <PathFinder fromId={id} />
+        {(n.kind === 'area' || n.kind === 'group') && <ExportBox node={n} />}
         <div className="row">
           <button type="button" className="btn" onClick={() => setState({ dialog: { kind: 'merge', nodeId: id } })}>
             Merge into another node…

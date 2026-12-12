@@ -48,6 +48,11 @@ export function canSee(audience: Audience, node: { hiddenEffective?: readonly Au
   return !(node.hiddenEffective ?? node.hiddenFrom ?? []).includes(audience);
 }
 
+/** Is this node marked private for anyone? Used where the mark itself matters, whatever any setting says. */
+export function isMarkedPrivate(node: { hiddenEffective?: readonly Audience[] | null } & Marked): boolean {
+  return (node.hiddenEffective ?? node.hiddenFrom ?? []).length > 0;
+}
+
 /** The ids among `nodes` the audience may not read. */
 export function hiddenIds(audience: Audience, nodes: Iterable<GraphNode>): Set<string> {
   const out = new Set<string>();

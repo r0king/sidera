@@ -707,6 +707,10 @@ html[data-kb="open"] .tabbar { display: none; }
 /* Privacy marks */
 .lock { display: inline-flex; align-items: center; margin-left: 6px; font-size: 0.8em; color: var(--text-3); vertical-align: -1px; flex: none; }
 .np-head .lock, .nc-titles .lock { font-size: 0.7em; }
+.export-box { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; padding: 14px; background: var(--s1); border: 1px solid var(--line-2); border-radius: 14px; min-width: 0; }
+.export-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.export-open { align-self: flex-start; margin: 10px 0 0; }
+.tab-scroll > .export-open { display: flex; margin: 0 0 16px; }
 .audience { display: flex; flex-direction: column; gap: 4px; margin-top: var(--sp-4); padding: 10px 12px 10px 14px; background: var(--s1); border: 1px solid var(--line); border-radius: 14px; }
 .audience.is-hidden { border-color: rgba(230, 190, 106, 0.35); }
 .aud-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

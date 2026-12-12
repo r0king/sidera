@@ -266,6 +266,43 @@ export interface StaleSnooze {
   until: string;
 }
 
+export type ExportFormat = 'markdown' | 'json';
+
+/** One node in an export, with its log and the passages it came from. */
+export interface ExportedNode {
+  id: string;
+  title: string;
+  kind: string;
+  status: Status | null;
+  notes: string;
+  areaId: string | null;
+  /** Hidden from the AI or from sharing, by its own mark or its area's. */
+  private: boolean;
+  hiddenFrom: Audience[];
+  createdAt: string;
+  updatedAt: string;
+  /** Oldest first. */
+  log: { date: string; text: string; value: number | null; unit: string | null }[];
+  quotes: { source: string; quote: string }[];
+}
+
+/** What GET /api/export gives back as JSON. The Markdown export says the same in words. */
+export interface GraphExport {
+  app: 'Sidera';
+  version: 1;
+  exportedAt: string;
+  /** The area or group asked for, or null for the whole graph. */
+  scope: NodeRef | null;
+  /** True when private nodes were left out. */
+  privateLeftOut: boolean;
+  /** The areas the exported nodes belong to. */
+  areas: NodeRef[];
+  nodes: ExportedNode[];
+  links: { from: string; to: string; type: string; note: string }[];
+  /** Nodes that are not in the export but that a link points to, so every link can be read. */
+  outside: NodeRef[];
+}
+
 export interface Meta {
   kinds: { kind: string; count: number }[];
   linkTypes: { type: string; count: number }[];

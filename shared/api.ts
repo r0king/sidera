@@ -4,7 +4,7 @@
 import type {
   AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
-  Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView,
+  Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView, ExportFormat,
 } from './types.ts';
 
 // ============================================================ sign-in routes
@@ -84,6 +84,11 @@ export interface GraphApi {
 
   'GET /api/digest': { query: { from?: string; to?: string }; response: Digest }; // defaults to the last 7 days, summary = null
   'POST /api/backup': { response: { dir: string; files: string[] } };
+  /**
+   * Downloads one area or group (`node`), or the whole graph, as a file. `format` defaults to markdown. Private
+   * nodes are included unless `private` is "leave-out".
+   */
+  'GET /api/export': { query: { node?: string; format?: ExportFormat; private?: 'include' | 'leave-out' }; response: 'a Markdown or JSON file (GraphExport)' };
 }
 
 // ============================================================ AI routes

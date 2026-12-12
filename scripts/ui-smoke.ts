@@ -234,7 +234,7 @@ const PRESETS: AiProfile[] = [
 
 // ------------------------------------------------------------------ mock server logic
 
-type Reply = { status?: number; body?: unknown; raw?: string; contentType?: string };
+type Reply = { status?: number; body?: unknown; raw?: string; contentType?: string; headers?: Record<string, string> };
 
 function neighbourhood(id: string): Subgraph {
   const centre = byId(id);
@@ -337,7 +337,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -538,6 +538,13 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     }
     state.dups.back.push(id);
     return { body: { ok: true } };
+  }
+  if (key === 'GET /export') {
+    const asked = Object.fromEntries(query);
+    state.exports.push(asked);
+    const name = asked.node ? byId(asked.node)!.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'everything';
+    const ext = asked.format === 'json' ? 'json' : 'md';
+    return { raw: `# Sidera: ${name}\n`, contentType: 'text/markdown', headers: { 'content-disposition': `attachment; filename="sidera-${name}-${dayOffset(0)}.${ext}"` } };
   }
   if (key === 'GET /timeline') {
     const tl: TimelineEntry[] = [...G.entries].sort((a, b) => b.date.localeCompare(a.date)).map((e) => ({ ...e, nodeTitle: byId(e.nodeId)!.title, nodeKind: byId(e.nodeId)!.kind }));
@@ -770,7 +777,7 @@ async function installMock(page: Page) {
       body = undefined;
     }
     const reply = route(req.method(), url.pathname, url.searchParams, body, raw);
-    if (reply.raw !== undefined) await r.fulfill({ status: 200, contentType: reply.contentType ?? 'text/plain', body: reply.raw });
+    if (reply.raw !== undefined) await r.fulfill({ status: 200, contentType: reply.contentType ?? 'text/plain', headers: reply.headers, body: reply.raw });
     else await r.fulfill({ status: reply.status ?? 200, contentType: 'application/json', body: JSON.stringify(reply.body) });
   });
 }
@@ -1209,6 +1216,34 @@ async function main() {
         await page.locator('[data-testid="sheet-close"]').click();
       });
 
+      await step('export-area', async () => {
+        if (!MOCK) return;
+        await tabTo('graph');
+        await page.locator('#map-search').fill('Work');
+        await page.locator('.picker-list button').filter({ hasText: 'Work' }).first().click();
+        const card = page.locator('[data-testid="node-card"]');
+        await see('[data-testid="node-card"] [data-testid="export-open"]', 'Export on an area card');
+        await card.locator('[data-testid="export-open"]').click();
+        await see('[data-testid="export-box"]', 'the export choices');
+        await card.locator('[data-testid="export-json"]').click();
+        await card.getByRole('switch', { name: 'Leave out private things' }).click();
+        await card.locator('[data-testid="export-box"]').scrollIntoViewIfNeeded();
+        await shot('export-choices');
+        const [file] = await Promise.all([page.waitForEvent('download'), card.locator('[data-testid="export-download"]').click()]);
+        if (!/^sidera-work-[0-9-]+\.json$/.test(file.suggestedFilename())) throw new Error(`the file is called ${file.suggestedFilename()}`);
+        const asked = state.exports.at(-1);
+        if (asked?.node !== titleId('Work') || asked.format !== 'json' || asked.private !== 'leave-out') throw new Error(`the server was asked for ${JSON.stringify(asked)}`);
+        await see('.toast', 'the "Saved" message');
+        await see('[data-testid="node-card"] [data-testid="export-open"]', 'the closed Export button after a download');
+        await page.locator('[data-testid="sheet-close"]').click();
+        await page.locator('#map-search').fill('Fail');
+        await page.locator('.picker-list button').first().click();
+        await see('[data-testid="node-card"] h2', 'a card for a node that is not an area');
+        await page.waitForTimeout(400);
+        if (await card.locator('[data-testid="export-open"]').count()) throw new Error('Export is offered on a node that is not an area or group');
+        await page.locator('[data-testid="sheet-close"]').click();
+      });
+
       await step('palette-simple', async () => {
         const palette = '[data-testid="palette"]';
         const gone = async (what: string) => {
@@ -1577,6 +1612,7 @@ async function main() {
         if (value !== '') throw new Error('a key field was pre-filled');
         await page.getByRole('button', { name: 'Test' }).first().click();
         await see('.profile .state.ok', 'the test result');
+        await see('[data-testid="export-open"]', 'Export everything in Settings');
         await page.waitForTimeout(300);
       });
     } else {
@@ -2068,6 +2104,21 @@ async function main() {
         await pg.locator('[data-testid="privacy-card"] [role="switch"]').click();
         await pg.waitForSelector('[data-testid="privacy-card"]:not(.open)', { timeout: 5000 });
         if (state.aiSeesAll) throw new Error('the switch did not turn off');
+      });
+
+      await pstep('export', async () => {
+        if (!MOCK) return;
+        await bigEnough('[data-testid="export-open"]', 'the Export button');
+        await pg.locator('[data-testid="export-open"]').click();
+        await psee('[data-testid="export-box"]', 'the export choices');
+        await bigEnough('.export-box .btn, .export-box .seg button, .export-box .switch', 'an export control');
+        await noSideways('Export');
+        await pg.locator('[data-testid="export-box"]').scrollIntoViewIfNeeded();
+        await pshot('export');
+        const [file] = await Promise.all([pg.waitForEvent('download'), pg.locator('[data-testid="export-download"]').click()]);
+        if (!/^sidera-everything-[0-9-]+\.md$/.test(file.suggestedFilename())) throw new Error(`the file is called ${file.suggestedFilename()}`);
+        const asked = state.exports.at(-1);
+        if (asked?.node || asked?.format !== 'markdown' || asked.private !== 'include') throw new Error(`the server was asked for ${JSON.stringify(asked)}`);
       });
 
       // Security: no password at first (with a warning), set one, make and remove a key for another program.

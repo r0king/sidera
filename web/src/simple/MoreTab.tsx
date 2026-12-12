@@ -11,6 +11,7 @@ import { Icon, PATHS, TabHeader } from './parts.tsx';
 import { ScheduleEditor } from './Schedule.tsx';
 import { PrivacyCard } from '../PrivacyCard.tsx';
 import { SecurityCard } from '../SecurityCard.tsx';
+import { ExportBox } from '../ExportBox.tsx';
 
 const TITLES: Record<MoreView, string> = { schedule: 'Schedule', digest: 'Digest', timeline: 'Timeline', history: 'History' };
 
@@ -42,6 +43,7 @@ export function MoreTab() {
         </ul>
         <SecurityCard />
         <PrivacyCard />
+        <ExportBox node={null} />
         <InstallCard />
         <ul className="menu">
           <Row icon={PATHS.full} label="Open the Full workspace" sub="The big map, side panels and every view" testid="more-full" onClick={() => setUiMode('full')} />

@@ -5,6 +5,7 @@ import type { Context } from 'hono';
 import type { Change, Op, Status } from '../../shared/types.ts';
 import type { AppContext } from '../context.ts';
 import { onThisDay } from '../onthisday.ts';
+import { buildExport, exportFile } from '../export.ts';
 import { dismissGroup, dismissPair, likelyDuplicates, undismissGroup, undismissPair } from '../duplicates.ts';
 import { createMeaningIndex } from '../duplicates-meaning.ts';
 import { createEmbedder } from '../embed/index.ts';
@@ -188,6 +189,20 @@ export function graphRoutes(ctx: AppContext): Hono {
   });
 
   app.post('/api/backup', async (c) => c.json(await storage.backup()));
+
+  app.get('/api/export', async (c) => {
+    const format = textParam(c, 'format') ?? 'markdown';
+    if (format !== 'markdown' && format !== 'json') bad('"format" must be markdown or json.');
+    const hidden = textParam(c, 'private') ?? 'include';
+    if (hidden !== 'include' && hidden !== 'leave-out') bad('"private" must be include or leave-out.');
+    const data = await buildExport(storage, { nodeId: textParam(c, 'node'), leaveOutPrivate: hidden === 'leave-out' });
+    const file = exportFile(data, format as 'markdown' | 'json');
+    return c.body(file.body, 200, {
+      'content-type': file.contentType,
+      'content-disposition': `attachment; filename="${file.filename}"`,
+      'cache-control': 'no-store',
+    });
+  });
 
   return app;
 }

@@ -106,6 +106,21 @@ async function upload<T>(path: string, file: File): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Fetches a file the server offers as a download, with the name it gave it. */
+async function fetchFile(path: string): Promise<{ blob: Blob; filename: string }> {
+  let res: Response;
+  try {
+    res = await fetch(path);
+  } catch {
+    setReachable(false);
+    throw new ApiFailure(NETWORK, 'network', 0);
+  }
+  setReachable(true);
+  if (!res.ok) throw await toFailure(res);
+  const filename = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'sidera-export';
+  return { blob: await res.blob(), filename };
+}
+
 const enc = encodeURIComponent;
 const get = <K extends keyof Routes>(path: string, query?: Query<K>, signal?: AbortSignal) =>
   request<Res<K>>('GET', path + qs(query), undefined, signal);
@@ -141,6 +156,7 @@ export const api = {
   source: (id: string) => get<'GET /api/sources/:id'>(`/api/sources/${enc(id)}`),
   digest: (from?: string, to?: string) => get<'GET /api/digest'>('/api/digest', { from, to }),
   backup: () => request<Res<'POST /api/backup'>>('POST', '/api/backup'),
+  exportFile: (query: Query<'GET /api/export'>) => fetchFile('/api/export' + qs(query)),
 
   authStatus: () => get<'GET /api/auth/status'>('/api/auth/status'),
   login: (password: string) => request<Res<'POST /api/auth/login'>>('POST', '/api/auth/login', { password }),
