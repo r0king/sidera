@@ -624,6 +624,27 @@ export interface Series {
   points: { date: string; value: number; entryId: string; text: string }[];
 }
 
+/** A link as the digest lists it, with both ends named. */
+export interface DigestLink {
+  id: string;
+  type: string;
+  from: NodeRef;
+  to: NodeRef;
+}
+
+/** What moved in one area during a digest period. */
+export interface DigestMove {
+  /** Null for things not connected to any area. */
+  area: NodeRef | null;
+  /** Nodes added in the period, oldest first. */
+  added: NodeRef[];
+  /** Tasks and issues marked done in the period that are still done. */
+  closed: NodeRef[];
+  /** Links made in the period that still exist, oldest first. A very long list is cut; `linkCount` is not. */
+  links: DigestLink[];
+  linkCount: number;
+}
+
 export interface Digest {
   from: string; // YYYY-MM-DD, inclusive
   to: string; // YYYY-MM-DD, inclusive
@@ -633,6 +654,10 @@ export interface Digest {
   byArea: { area: NodeRef; entries: number; nodesTouched: number }[];
   /** Areas with no new entries and no touched nodes in the period. */
   neglected: NodeRef[];
+  /** Area by area, busiest first. Only areas where something was added, finished or linked. */
+  moved: DigestMove[];
+  /** Links made in the period, each counted once. */
+  linksMade: number;
   /** Written by the AI when a digest profile is set up, otherwise null. */
   summary: string | null;
 }

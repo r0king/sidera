@@ -344,6 +344,12 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); border-radius:
 .bar { width: 100%; height: 10px; }
 .bar-bg { fill: var(--s3); }
 .bar-label { font-weight: 600; }
+.moved { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.moved-area { background: var(--s2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; overflow-wrap: anywhere; }
+.moved-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.moved-part { display: flex; flex-direction: column; gap: var(--sp-1); }
+.moved-area summary { cursor: pointer; font-size: var(--fs-ui); color: var(--text-2); padding: 4px 0; }
+.moved-area details ul { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-ui); }
 
 /* ------------------------------------------------------------ node panel */
 .np-head { display: flex; align-items: center; gap: var(--sp-2); padding-right: 36px; }

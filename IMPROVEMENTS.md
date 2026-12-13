@@ -15,7 +15,7 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - [ ] Lower the "Similar notes" threshold from 0.86 to 0.80, so the closest pairs on the real graph are offered (2 on 2026-12-12; they may or may not be true duplicates) *(ask)*
 - [x] MCP: a `recent_changes` tool and a `get_source_excerpt` tool so other AI tools can see what changed and quote sources
 - [x] Export one area (or the whole graph) as Markdown or JSON from the node card
-- [ ] Weekly "what moved" summary in the digest: nodes added, tasks closed, links made, per area
+- [x] Weekly "what moved" summary in the digest: nodes added, tasks closed, links made, per area
 - [ ] Due dates on tasks, shown on the timeline, with a "due soon" card
 - [ ] Hide "Sort into groups" until an area or group has 15+ direct nodes (less noise)
 - [ ] Undo toast after accepting a proposal ("Added 12 things. Undo")
@@ -37,3 +37,4 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - 2026-12-12: Maybe the same, tuning (second try, PC quiet). "Similar notes" now reuses the meaning vectors the database already stores (new optional `Storage.nodeVectors`); only a node without one is read again. Each notes match says why ("88% alike. Both mention walk, morning."). Threshold checked on the real graph by counts only: 228 nodes with notes, the closest same-kind pair is 82% alike, none reach 84%, 2 reach 80%. Left at 0.86.
 - 2026-12-12: MCP history and quotes. Other AI tools connected to Sidera can call `recent_changes` (what changed, newest first or since a date) and `get_source_excerpt` (the word-for-word passages a node came from, with a little surrounding text). Summaries and surrounding text are held back when anything private or since removed is involved (`server/mcp/history-tools.ts`).
 - 2026-12-13: Export. Area and group cards have Export this area / group, and More (Full: Settings) has Export everything, as a Markdown document or JSON, with an option to leave out private things (`GET /api/export`, `server/export.ts`).
+- 2026-12-13: What moved. The Digest lists, area by area, the nodes added, tasks and issues marked done, and links made that week, in place of the flat "What changed" list; the written summary is given the same facts without private things (`server/storage/moved.ts`, `GET /api/digest`).

@@ -7,7 +7,8 @@ import type {
 } from '../../../shared/types.ts';
 import { effectiveHidden } from '../../privacy.ts';
 import { StorageError } from '../../storage/types.ts';
-import { normHiddenFrom } from '../../storage/util.ts';
+import { TASK_KINDS, whatMoved } from '../../storage/moved.ts';
+import { localDate, normHiddenFrom } from '../../storage/util.ts';
 import type { QueryResult, Storage } from '../../storage/types.ts';
 
 let counter = 0;
@@ -241,7 +242,27 @@ export class FakeStorage implements Storage {
   async series(): Promise<Series[]> { return []; }
   async digest(from: string, to: string): Promise<Digest> {
     const entries = await this.timeline({ from, to, limit: 200 });
-    return { from, to, changes: this.changes.length, nodesCreated: [], entries, byArea: [], neglected: [...this.state.nodes.values()].filter((n) => n.kind === 'area').map((n) => this.ref(n.id)), summary: null };
+    const within = (at: string) => localDate(new Date(at)) >= from && localDate(new Date(at)) <= to;
+    const areas = [...this.state.nodes.values()].filter((n) => n.kind === 'area').map((n) => this.ref(n.id));
+    const nodesCreated = [...this.state.nodes.values()].filter((n) => n.kind !== 'area' && within(n.createdAt)).map((n) => this.ref(n.id));
+    // Finished: touched by a change in the period, done now, and not done before it.
+    const finished = new Set<string>();
+    for (const c of this.changes) {
+      if (c.undone || !within(c.createdAt)) continue;
+      for (const id of this.touchedBy.get(c.id) ?? []) {
+        const before = this.snapshots.get(c.id)?.nodes.get(id);
+        const now = this.state.nodes.get(id);
+        if (before && before.status !== 'done' && now?.status === 'done' && TASK_KINDS.includes(now.kind)) finished.add(id);
+      }
+    }
+    const links = this.state.links
+      .filter((l) => within(l.createdAt) && this.state.nodes.has(l.from) && this.state.nodes.has(l.to))
+      .map((l) => ({ id: l.id, type: l.type, from: this.ref(l.from), to: this.ref(l.to) }));
+    const moved = whatMoved({
+      added: nodesCreated, closed: [...finished].map((id) => this.ref(id)), links, areas,
+      areaOf: (id) => this.areaNodeOf(this.state.nodes.get(id)!)?.id,
+    });
+    return { from, to, changes: this.changes.length, nodesCreated, entries, byArea: [], neglected: areas, moved, linksMade: links.length, summary: null };
   }
   async query(cypher: string): Promise<QueryResult> {
     if (/\b(CREATE|DELETE|SET|MERGE|REMOVE|DROP)\b/i.test(cypher)) throw new StorageError('invalid', 'This session is read-only: write queries are refused.');

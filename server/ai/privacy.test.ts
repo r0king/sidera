@@ -344,6 +344,22 @@ test('the digest summary: facts about hidden nodes are left out, a hidden area i
   assert.match(everythingSent(m.calls), /Private area/);
 });
 
+test('the digest summary: what moved names no hidden task or link', async () => {
+  const m = scripted(() => ({ text: 'Busy.' }));
+  useMock({ m: m.model });
+  await storage.applyChange({ actor: 'user', summary: 'Finished', ops: [
+    { op: 'updateNode', id: ID.inVault, patch: { status: 'done' } },
+    { op: 'createNode', title: 'Book flights', kind: 'task' },
+  ] });
+  const d = await digestWithSummary(storage, today(), today());
+  assert.ok(d.moved.some((g) => g.closed.some((n) => n.title === 'Cabinet')), 'the owner sees it');
+  const sent = everythingSent(m.calls);
+  assertClean(sent, 'the digest prompt');
+  assert.ok(!sent.includes('Cabinet'), 'a finished task in a hidden area is left out');
+  assert.match(sent, /Book flights \(task\)/);
+  assert.match(sent, /Weekly review relates to Private person|Weekly review part of Work/);
+});
+
 test('proposals that came from a talk are not sent back to the model with hidden labels', async () => {
   // Item labels are for the owner's screen; check they are not part of what a later turn sends.
   const m = scripted(snoop((call, n) => (call.tools.includes('propose_changes') && n > 0 && !call.prompt.includes('recorded')

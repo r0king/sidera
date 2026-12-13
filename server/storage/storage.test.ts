@@ -6,6 +6,7 @@ import type { ApplyResult, Op, SearchHit } from '../../shared/types.ts';
 import { backupDir } from '../config.ts';
 import { EXAMPLE_QUERIES } from './schema.ts';
 import { withStorage } from './testkit.ts';
+import { localDate } from './util.ts';
 import { StorageError } from './types.ts';
 import type { Storage } from './types.ts';
 import { stamp } from './util.ts';
@@ -776,6 +777,57 @@ test('series groups numbers by unit, oldest first; the digest names neglected ar
     await s.undo((await s.listChanges())[0].id);
     assert.equal((await s.digest(day, day)).changes, 0, 'an undone change does not count');
     await rejects(s.digest('2025-05-01', '2025-04-01'), 'invalid');
+  });
+});
+
+test('the digest says what moved per area: new nodes, tasks marked done, links made', async () => {
+  await withStorage(async (box) => {
+    const s = box.storage;
+    const health = await area(s, 'Health');
+    const work = await area(s, 'Work');
+    const r = await apply(s, [
+      { op: 'createNode', tempId: 'tmp:dentist', title: 'Book dentist', kind: 'task', status: 'active' },
+      { op: 'createNode', tempId: 'tmp:report', title: 'Send report', kind: 'task' },
+      { op: 'createNode', tempId: 'tmp:old', title: 'Already finished', kind: 'task', status: 'done' },
+      { op: 'createNode', tempId: 'tmp:goal', title: 'Get fit', kind: 'goal' },
+      { op: 'createNode', tempId: 'tmp:loose', title: 'Loose note', kind: 'note' },
+      { op: 'createLink', from: 'tmp:dentist', to: health, type: 'PART_OF' },
+      { op: 'createLink', from: 'tmp:report', to: work, type: 'PART_OF' },
+      { op: 'createLink', from: 'tmp:old', to: work, type: 'PART_OF' },
+      { op: 'createLink', from: 'tmp:goal', to: health, type: 'PART_OF' },
+    ]);
+    const id = (k: string) => r.idMap[`tmp:${k}`];
+    await apply(s, [
+      { op: 'updateNode', id: id('dentist'), patch: { status: 'done' } },
+      { op: 'updateNode', id: id('goal'), patch: { status: 'done' } },
+      { op: 'updateNode', id: id('old'), patch: { status: 'done', notes: 'edited' } },
+      { op: 'createLink', from: id('report'), to: id('goal'), type: 'SUPPORTS' },
+    ]);
+
+    const day = localDate(new Date());
+    const d = await s.digest(day, day);
+    assert.equal(d.linksMade, 5);
+    assert.deepEqual(d.moved.map((m) => m.area?.title ?? null), ['Health', 'Work', null]);
+    const [h, w, none] = d.moved;
+    assert.deepEqual(h.added.map((n) => n.title).sort(), ['Book dentist', 'Get fit']);
+    assert.deepEqual(h.closed.map((n) => n.title), ['Book dentist'], 'a goal is not a task, and a task already done was not finished now');
+    assert.equal(h.linkCount, 3, 'a link between two areas counts in both');
+    assert.deepEqual(w.closed, []);
+    assert.equal(w.linkCount, 3);
+    assert.deepEqual(none.added.map((n) => n.title), ['Loose note']);
+
+    // Reopened tasks and undone changes drop out.
+    await apply(s, [{ op: 'updateNode', id: id('dentist'), patch: { status: 'active' } }]);
+    assert.deepEqual((await s.digest(day, day)).moved.flatMap((m) => m.closed), []);
+    await s.undo((await s.listChanges())[0].id);
+    assert.equal((await s.digest(day, day)).moved[0].closed.length, 1);
+    await s.undo((await s.listChanges({ limit: 5 }))[1].id);
+    const back = await s.digest(day, day);
+    assert.deepEqual(back.moved.flatMap((m) => m.closed), []);
+    assert.equal(back.linksMade, 4);
+
+    const past = await s.digest('2025-02-01', '2025-02-28');
+    assert.deepEqual([past.moved, past.linksMade], [[], 0]);
   });
 });
 

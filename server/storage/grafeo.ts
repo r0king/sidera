@@ -18,6 +18,7 @@ import { getSettings, paths } from '../config.ts';
 import { createEmbedder } from '../embed/index.ts';
 import type { Embedder } from '../embed/index.ts';
 import { runBackup } from './backup.ts';
+import { movedToDone, TASK_KINDS, whatMoved } from './moved.ts';
 import { planOp } from './ops.ts';
 import type { PlanCtx } from './ops.ts';
 import { entriesOf, exec, getEntry, rows, toEntry } from './prims.ts';
@@ -323,7 +324,7 @@ export class GrafeoStorage implements Storage {
     if (from > to) invalid('The digest start date is after its end date.');
     const changes = await rows(
       this.dbx,
-      "MATCH (c:Change) WHERE c.day >= $from AND c.day <= $to AND c.undone = false AND c.actor <> 'setup' RETURN c.touched AS touched",
+      "MATCH (c:Change) WHERE c.day >= $from AND c.day <= $to AND c.undone = false AND c.actor <> 'setup' RETURN c.touched AS touched, c.inverse AS inverse",
       { from, to },
     );
     const entries = this.withNodeInfo(
@@ -363,10 +364,29 @@ export class GrafeoStorage implements Storage {
       else neglected.push(area);
     }
     byArea.sort((a, b) => b.entries + b.nodesTouched - (a.entries + a.nodesTouched));
+
+    const finished = new Set(changes.flatMap((c) => movedToDone(JSON.parse((c.inverse as string) || '[]') as Prim[][])));
+    const closed = [...finished].flatMap((id) => {
+      const n = this.root.getNode(id);
+      return n && n.status === 'done' && TASK_KINDS.includes(n.kind) ? [this.root.ref(n)] : [];
+    }).sort(byTitle);
+    const links = [...this.root.allLinks()]
+      .filter((l) => {
+        const d = localDate(l.createdAt);
+        return d >= from && d <= to;
+      })
+      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+      .map((l) => ({ id: l.id, type: l.type, from: this.root.ref(this.root.getNode(l.from)!), to: this.root.ref(this.root.getNode(l.to)!) }));
+    const added = nodesCreated.map((n) => this.root.ref(n));
+    const moved = whatMoved({
+      added, closed, links,
+      areaOf: (id) => this.root.areaOf(id),
+      areas: this.root.areaNodeIds().map((id) => this.root.ref(this.root.getNode(id)!)),
+    });
     return {
       from, to, changes: changes.length,
-      nodesCreated: nodesCreated.map((n) => this.root.ref(n)),
-      entries: entries.slice(0, 1000), byArea, neglected, summary: null,
+      nodesCreated: added,
+      entries: entries.slice(0, 1000), byArea, neglected, moved, linksMade: links.length, summary: null,
     };
   }
 

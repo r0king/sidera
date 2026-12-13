@@ -201,7 +201,7 @@ ${vocabulary(meta)}`;
 }
 
 export const DIGEST_SYSTEM =
-  'You write a short weekly digest of a personal life graph. Write three to five plain sentences, no lists, no headings, no markdown. Say what changed, what was logged, and name any areas that had no activity. Use only the facts given. If almost nothing happened, say so in one or two sentences.';
+  'You write a short weekly digest of a personal life graph. Write three to five plain sentences, no lists, no headings, no markdown. Say what moved (what was added, what tasks were finished, what got connected), what was logged, and name any areas that had no activity. Use only the facts given. If almost nothing happened, say so in one or two sentences.';
 
 export interface TalkPromptInput {
   today: string;

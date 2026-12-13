@@ -317,9 +317,14 @@ function digest(from: string, to: string): Digest {
     .map((a) => ({ area: ref(a), entries: es.filter((e) => byId(e.nodeId)!.areaId === a.id).length, nodesTouched: new Set(es.filter((e) => byId(e.nodeId)!.areaId === a.id).map((e) => e.nodeId)).size }))
     .filter((x) => x.entries > 0);
   const active = new Set(byArea.map((x) => x.area.id));
+  const nodesCreated = to >= dayOffset(2) ? [ref(byId(titleId('Journaling'))!)] : [];
+  // What moved: the new node and one link to it, in its area.
+  const links = nodesCreated.length ? G.links.filter((l) => l.from === titleId('Journaling') || l.to === titleId('Journaling')).slice(0, 1).map((l) => ({ id: l.id, type: l.type, from: ref(byId(l.from)!), to: ref(byId(l.to)!) })) : [];
+  const home = areas.find((a) => a.id === byId(titleId('Journaling'))!.areaId);
+  const moved = nodesCreated.length ? [{ area: home ? ref(home) : null, added: nodesCreated, closed: [], links, linkCount: links.length }] : [];
   return {
     from, to, changes: from <= dayOffset(0) && to >= dayOffset(2) ? 2 : 0,
-    nodesCreated: to >= dayOffset(2) ? [ref(byId(titleId('Journaling'))!)] : [],
+    nodesCreated, moved, linksMade: links.length,
     entries: tl, byArea, neglected: areas.filter((a) => !active.has(a.id)).map(ref), summary: null,
   };
 }
@@ -1602,6 +1607,11 @@ async function main() {
       await step('digest-neglected', async () => {
         await openView('digest');
         await see('[data-testid="neglected"]', 'the neglected areas callout');
+        if (MOCK) {
+          await see('[data-testid="moved-area"]', 'what moved, area by area');
+          await page.locator('[data-testid="moved-area"] summary').first().click();
+          await see('[data-testid="moved-area"] details li', 'the links made');
+        }
         await page.getByRole('button', { name: 'Write a summary' }).click();
         await see('[data-testid="no-provider"]', 'the plain "no provider" message', 5000);
       });
@@ -2236,6 +2246,7 @@ async function main() {
       await pstep('more-subpages', async () => {
         await pg.goto(`${BASE}/?tab=more&view=digest`, { waitUntil: 'load' });
         await psee('[data-testid="more-digest"] .stats', 'the digest opened from the address');
+        if (MOCK) await psee('[data-testid="more-digest"] [data-testid="moved-area"]', 'what moved, on a phone');
         await noSideways('Digest');
         await pshot('digest');
         for (const v of ['timeline', 'history']) {

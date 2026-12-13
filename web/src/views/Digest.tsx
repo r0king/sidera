@@ -1,8 +1,9 @@
-// Digest: a week at a time. What changed, what was logged, which areas were quiet.
+// Digest: a week at a time. What moved in each area, what was logged, which areas were quiet.
 import { useState } from 'react';
-import type { Digest as DigestT } from '../../../shared/types.ts';
+import type { DigestMove, Digest as DigestT, NodeRef } from '../../../shared/types.ts';
 import { api, errorMessage, isCode } from '../api.ts';
 import { goView, selectNode, today } from '../actions.ts';
+import { linkTypeText } from '../mapStyle.ts';
 import { areaColour } from '../store.ts';
 import { Empty, ErrorBox, Loading, PanelHeader, fmtNumber, plural, shortDate, useAsync } from '../ui.tsx';
 
@@ -11,6 +12,69 @@ function shift(date: string, days: number): string {
   d.setDate(d.getDate() + days);
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** How many names an area lists before "Show all". */
+const NAMES = 8;
+
+function Names({ label, items }: { label: string; items: NodeRef[] }) {
+  const [all, setAll] = useState(false);
+  if (items.length === 0) return null;
+  const shown = all ? items : items.slice(0, NAMES);
+  return (
+    <div className="moved-part">
+      <span className="muted small-text">{label}</span>
+      <div className="chips">
+        {shown.map((n) => (
+          <button key={n.id} type="button" className="chip" onClick={() => void selectNode(n.id)}>
+            {n.title}
+          </button>
+        ))}
+        {shown.length < items.length && (
+          <button type="button" className="linklike" onClick={() => setAll(true)}>
+            Show all {items.length}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MovedArea({ move }: { move: DigestMove }) {
+  const counts = [
+    move.added.length > 0 && `${move.added.length} new`,
+    move.closed.length > 0 && `${move.closed.length} done`,
+    move.linkCount > 0 && plural(move.linkCount, 'link'),
+  ].filter(Boolean);
+  const name = (n: NodeRef) => (
+    <button type="button" className="linklike" onClick={() => void selectNode(n.id)}>
+      {n.title}
+    </button>
+  );
+  return (
+    <li className="moved-area" data-testid="moved-area">
+      <div className="moved-head">
+        <span className="dot" style={{ background: areaColour(move.area?.id ?? null) }} />
+        <strong>{move.area?.title ?? 'No area'}</strong>
+        <span className="muted small-text">{counts.join(' · ')}</span>
+      </div>
+      <Names label="Added" items={move.added} />
+      <Names label="Done" items={move.closed} />
+      {move.linkCount > 0 && (
+        <details>
+          <summary>{plural(move.linkCount, 'link')} made</summary>
+          <ul>
+            {move.links.map((l) => (
+              <li key={l.id}>
+                {name(l.from)} <span className="muted">{linkTypeText(l.type)}</span> {name(l.to)}
+              </li>
+            ))}
+            {move.linkCount > move.links.length && <li className="muted">and {move.linkCount - move.links.length} more</li>}
+          </ul>
+        </details>
+      )}
+    </li>
+  );
 }
 
 export function Digest() {
@@ -121,6 +185,22 @@ export function Digest() {
             </div>
           )}
 
+          <h3 className="sub">What moved</h3>
+          {d.moved.length === 0 ? (
+            <p className="muted">Nothing was added, finished or linked.</p>
+          ) : (
+            <>
+              <p className="muted small-text" data-testid="moved-totals">
+                {d.nodesCreated.length} new · {plural(d.moved.reduce((sum, m) => sum + m.closed.length, 0), 'task')} done · {plural(d.linksMade, 'link')} made
+              </p>
+              <ul className="moved">
+                {d.moved.map((m) => (
+                  <MovedArea key={`${from}|${m.area?.id ?? ''}`} move={m} />
+                ))}
+              </ul>
+            </>
+          )}
+
           <h3 className="sub">Activity per area</h3>
           {d.byArea.length === 0 && <Empty>No area had activity in this period.</Empty>}
           <ul className="bars" aria-label="Activity per area">
@@ -140,18 +220,6 @@ export function Digest() {
               );
             })}
           </ul>
-
-          <h3 className="sub">What changed</h3>
-          {d.nodesCreated.length === 0 && <p className="muted">No new nodes.</p>}
-          {d.nodesCreated.length > 0 && (
-            <div className="chips">
-              {d.nodesCreated.map((n) => (
-                <button key={n.id} type="button" className="chip" onClick={() => void selectNode(n.id)}>
-                  {n.title}
-                </button>
-              ))}
-            </div>
-          )}
 
           <h3 className="sub">Entries logged</h3>
           {d.entries.length === 0 && <p className="muted">Nothing was logged in this period.</p>}
