@@ -7,6 +7,7 @@
 import type {
   ApplyResult, CiteRef, NodeDetail, Op, Proposal, ProposalItem, ProposalSummary,
 } from '../../shared/types.ts';
+import { DUE_KINDS } from '../due.ts';
 import { canSee } from '../privacy.ts';
 import type { Storage } from '../storage/types.ts';
 import { areaName, groupName } from './prompts.ts';
@@ -77,6 +78,7 @@ interface NewNode {
   kind: string;
   notes: string;
   status: 'active' | 'paused' | 'done' | 'rejected' | null;
+  due: string | null;
   area: string | null;
   quote: string | null;
   reason: string | null;
@@ -120,6 +122,16 @@ export async function buildItems(storage: Storage, calls: ProposeInput[], opts: 
     return { quote: null, reason: `${r ? r + ' ' : ''}(The quote the AI gave was not found in the source, so it was removed.)` };
   }
 
+  /** The due date to keep, or null: it must be a real day, on a task or issue. */
+  function checkDue(due: string | null | undefined, kind: string, title: string): string | null {
+    const d = due?.trim();
+    if (!d) return null;
+    if (!DUE_KINDS.includes(kind)) notes.push(`A due date on "${title}" was dropped: only a task or issue has one.`);
+    else if (!isDate(d)) notes.push(`The due date "${d}" on "${title}" was dropped (needs YYYY-MM-DD).`);
+    else return d;
+    return null;
+  }
+
   // ---- 1. collect new nodes
   const raw: NewNode[] = [];
   let auto = 0;
@@ -130,9 +142,11 @@ export async function buildItems(storage: Storage, calls: ProposeInput[], opts: 
       let ref = (n.ref ?? '').trim();
       if (!ref) ref = `tmp:auto${++auto}`;
       else if (!ref.startsWith('tmp:')) ref = 'tmp:' + ref;
+      const kind = (n.kind ?? '').trim().toLowerCase().replace(/\s+/g, '-') || 'note';
       raw.push({
         ref, title: trim(title, 200),
-        kind: (n.kind ?? '').trim().toLowerCase().replace(/\s+/g, '-') || 'note',
+        kind,
+        due: checkDue(n.due, kind, title),
         notes: trim((n.notes ?? '').trim(), 4000),
         status: n.status && STATUSES.has(n.status) ? n.status : null,
         area: n.area?.trim() || null,
@@ -211,9 +225,10 @@ export async function buildItems(storage: Storage, calls: ProposeInput[], opts: 
     const op: Op = {
       op: 'createNode', tempId: n.ref, title: n.title, kind: n.kind, notes: n.notes,
       ...(n.status ? { status: n.status } : {}),
+      ...(n.due ? { due: n.due } : {}),
       ...(cq.quote && opts.sourceId ? { cite: { sourceId: opts.sourceId, quote: cq.quote } as CiteRef } : {}),
     };
-    nodeItems.push({ id: nextId(), group: 'node', op, quote: cq.quote, reason: cq.reason, label: `New ${n.kind}: ${n.title}`, selected: true });
+    nodeItems.push({ id: nextId(), group: 'node', op, quote: cq.quote, reason: cq.reason, label: `New ${n.kind}: ${n.title}${n.due ? ` (due ${n.due})` : ''}`, selected: true });
     if (n.area) {
       const area = areaByName.get(titleKey(n.area));
       if (area) {
@@ -239,7 +254,7 @@ export async function buildItems(storage: Storage, calls: ProposeInput[], opts: 
       if (!id || id.startsWith('tmp:')) { notes.push(`An edit to unknown node "${e.id}" was dropped.`); continue; }
       const d = await detail(id);
       if (!d) { notes.push(`An edit to unknown node "${e.id}" was dropped.`); continue; }
-      const patch: { title?: string; kind?: string; notes?: string; status?: 'active' | 'paused' | 'done' | 'rejected' } = {};
+      const patch: { title?: string; kind?: string; notes?: string; status?: 'active' | 'paused' | 'done' | 'rejected'; due?: string } = {};
       const parts: string[] = [];
       if (!canSee('ai', d.node)) {
         // The AI cannot read a private node, so it must not rewrite it. Links and log entries are still welcome.
@@ -254,6 +269,8 @@ export async function buildItems(storage: Storage, calls: ProposeInput[], opts: 
       const k = e.kind?.trim().toLowerCase();
       if (k && k !== d.node.kind) { patch.kind = k; parts.push(`kind → ${k}`); }
       if (e.status && STATUSES.has(e.status) && e.status !== d.node.status) { patch.status = e.status; parts.push(`status → ${e.status}`); }
+      const due = checkDue(e.due, patch.kind ?? d.node.kind, d.node.title);
+      if (due && due !== d.node.due) { patch.due = due; parts.push(`due → ${due}`); }
       const add = e.appendNotes?.trim();
       if (add && !normaliseForQuote(d.node.notes).includes(normaliseForQuote(add))) {
         patch.notes = trim(d.node.notes ? `${d.node.notes}\n\n${add}` : add, 6000);

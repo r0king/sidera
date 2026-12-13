@@ -32,7 +32,7 @@ test('looks back by weeks, months and years, skipping days a month does not have
 
 test('groups entries and new nodes per earlier date, and leaves out areas', async () => {
   const node = (id: string, kind: string, createdAt: string): GraphNode => ({
-    id, title: id, kind, notes: '', status: null, createdAt, updatedAt: createdAt, areaId: null, degree: 0, hiddenFrom: [], hiddenEffective: [],
+    id, title: id, kind, notes: '', status: null, due: null, createdAt, updatedAt: createdAt, areaId: null, degree: 0, hiddenFrom: [], hiddenEffective: [],
   });
   const entry = (i: number, date: string): TimelineEntry => ({
     id: `e_${i}`, nodeId: 'n_run', date, text: `Entry ${i}`, value: null, unit: null, createdAt: `${date}T09:00:00.000Z`, nodeTitle: 'Run', nodeKind: 'habit',

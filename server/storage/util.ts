@@ -60,6 +60,12 @@ export function normStatus(raw: unknown): Status | null {
   return raw as Status;
 }
 
+/** A due date from a change: a real YYYY-MM-DD day, or empty for none. */
+export function normDue(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  return checkDate(raw, 'A due date');
+}
+
 /** Checks a hiddenFrom value from a change: a list of known audiences, none twice. Returns it sorted. */
 export function normHiddenFrom(raw: unknown): Audience[] {
   if (!Array.isArray(raw)) invalid('hiddenFrom must be a list, for example ["ai"] or [].');

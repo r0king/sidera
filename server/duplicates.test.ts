@@ -121,7 +121,7 @@ test('stays quick on a large graph', () => {
   const words = ['plan', 'call', 'fix', 'review', 'book', 'garden', 'budget', 'trip', 'party', 'shelf', 'car', 'tax', 'letter', 'doctor', 'gym'];
   for (let i = 0; i < 6000; i++) {
     const title = `${words[i % 15]} ${words[Math.floor(i / 15) % 15]} ${i}`;
-    nodes.push({ id: `n_${i}`, title, kind: ['task', 'note', 'event'][i % 3], notes: '', status: null, createdAt: '', updatedAt: '', areaId: null, degree: 0, hiddenFrom: [], hiddenEffective: [] });
+    nodes.push({ id: `n_${i}`, title, kind: ['task', 'note', 'event'][i % 3], notes: '', status: null, due: null, createdAt: '', updatedAt: '', areaId: null, degree: 0, hiddenFrom: [], hiddenEffective: [] });
   }
   const t0 = performance.now();
   findPairs(nodes);
@@ -445,7 +445,7 @@ test('merging a whole group is one change in History, and Undo brings every copy
 test('the meaning check stays quick at its size limit', async () => {
   const nodes: GraphNode[] = [];
   for (let i = 0; i < 1600; i++) {
-    nodes.push({ id: `n_${i}`, title: `Thing ${i}`, kind: 'note', notes: `Note number ${i} about topic ${i % 40} with some more words to read here`, status: null, createdAt: '', updatedAt: `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}Z`, areaId: null, degree: 0, hiddenFrom: [], hiddenEffective: [] });
+    nodes.push({ id: `n_${i}`, title: `Thing ${i}`, kind: 'note', notes: `Note number ${i} about topic ${i % 40} with some more words to read here`, status: null, due: null, createdAt: '', updatedAt: `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}Z`, areaId: null, degree: 0, hiddenFrom: [], hiddenEffective: [] });
   }
   const index = createMeaningIndex(() => hashEmbedder(), { slice: 5000 });
   const t0 = performance.now();

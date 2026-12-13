@@ -5,7 +5,7 @@ import { citesOf, entriesOf, exec, getEntry, rows } from './prims.ts';
 import type { ExecCtx, Prim } from './prims.ts';
 import { StorageError } from './types.ts';
 import {
-  checkDate, invalid, newId, normHiddenFrom, normKind, normLinkType, normNote, normNotes, normStatus, normTitle, normUnit, normValue,
+  checkDate, invalid, newId, normHiddenFrom, normDue, normKind, normLinkType, normNote, normNotes, normStatus, normTitle, normUnit, normValue,
 } from './util.ts';
 
 export interface PlanCtx extends ExecCtx {
@@ -76,13 +76,14 @@ async function planOne(ctx: PlanCtx, op: Op): Promise<void> {
       const kind = normKind(op.kind);
       const notes = normNotes(op.notes);
       const status = normStatus(op.status);
+      const due = normDue(op.due);
       const c = checkCite(op.cite);
       if (op.tempId !== undefined) {
         if (typeof op.tempId !== 'string' || !op.tempId.trim()) invalid('A tempId must be a non-empty string such as tmp:fear.');
         if (ctx.idMap[op.tempId]) invalid(`The tempId ${op.tempId} is used twice in one change.`);
       }
       const id = newId('n_', (x) => !!state.getNode(x));
-      await run(ctx, { p: 'putNode', node: { id, title, kind, notes, status, createdAt: ctx.now, updatedAt: ctx.now, hiddenFrom: [] } });
+      await run(ctx, { p: 'putNode', node: { id, title, kind, notes, status, due, createdAt: ctx.now, updatedAt: ctx.now, hiddenFrom: [] } });
       if (op.tempId !== undefined) ctx.idMap[op.tempId] = id;
       ctx.counts.nodes++;
       await cite(ctx, id, c);
@@ -98,6 +99,7 @@ async function planOne(ctx: PlanCtx, op: Op): Promise<void> {
       if (patch.kind !== undefined) set.kind = normKind(patch.kind);
       if (patch.notes !== undefined) set.notes = normNotes(patch.notes);
       if (patch.status !== undefined) set.status = normStatus(patch.status);
+      if (patch.due !== undefined) set.due = normDue(patch.due);
       for (const k of Object.keys(set)) if ((cur as unknown as Record<string, unknown>)[k] === set[k]) delete set[k];
       // Marking a node private is not an edit of its content, so it leaves updatedAt alone.
       const hidden = patch.hiddenFrom !== undefined ? normHiddenFrom(patch.hiddenFrom) : null;
@@ -248,6 +250,8 @@ async function planOne(ctx: PlanCtx, op: Op): Promise<void> {
         const notes = keep.notes.trim() ? `${keep.notes.trimEnd()}\n\n${gone.notes.trim()}` : gone.notes.trim();
         await run(ctx, { p: 'setNode', id: keepId, set: { notes, updatedAt: ctx.now } });
       }
+      // A due date is not lost: the survivor's own wins, otherwise it takes the other's.
+      if (!keep.due && gone.due) await run(ctx, { p: 'setNode', id: keepId, set: { due: gone.due, updatedAt: ctx.now } });
       await run(ctx, { p: 'delNode', id: removeId });
       return;
     }

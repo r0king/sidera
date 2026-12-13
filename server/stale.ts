@@ -1,5 +1,6 @@
 // "Stale things": open tasks and issues nobody has touched for a while, so they can be closed, dropped or snoozed.
 // Built only on Storage.listNodes, getNode and the small-docs store, so any storage engine gets it for free.
+// Something with a due date is left out: it is not forgotten, the "Due soon" card and the timeline bring it up.
 // A snooze is a doc, not a graph change: it hides the item from this list for a while and is not in History.
 import type { GraphNode, StaleList, StaleSnooze, StaleThing } from '../shared/types.ts';
 import type { Storage } from './storage/types.ts';
@@ -61,7 +62,7 @@ export async function staleThings(storage: StaleStorage, now = new Date(), opts:
   for (const kind of STALE_KINDS) {
     for (let offset = 0; ; offset += PAGE) {
       const page = await storage.listNodes({ kind, limit: PAGE, offset });
-      for (const n of page) if (isOpen(n) && Date.parse(n.updatedAt) <= cutoff && !snoozed.has(n.id)) candidates.push(n);
+      for (const n of page) if (isOpen(n) && !n.due && Date.parse(n.updatedAt) <= cutoff && !snoozed.has(n.id)) candidates.push(n);
       if (page.length < PAGE) break;
     }
   }

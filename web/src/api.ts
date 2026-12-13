@@ -136,6 +136,7 @@ export const api = {
   search: (q: string, limit = 12, signal?: AbortSignal) => get<'GET /api/search'>('/api/search', { q, limit }, signal),
   timeline: (query: Query<'GET /api/timeline'> = {}) => get<'GET /api/timeline'>('/api/timeline', query),
   onThisDay: (date?: string) => get<'GET /api/on-this-day'>('/api/on-this-day', { date }),
+  due: (query: Query<'GET /api/due'> = {}) => get<'GET /api/due'>('/api/due', query),
   stale: () => get<'GET /api/stale'>('/api/stale'),
   snooze: (id: string, days?: number) =>
     request<Res<'POST /api/stale/:id/snooze'>>('POST', `/api/stale/${enc(id)}/snooze`, { days } satisfies Body<'POST /api/stale/:id/snooze'>),

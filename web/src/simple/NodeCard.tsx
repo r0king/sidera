@@ -6,6 +6,7 @@ import { SeriesChart } from '../chart.tsx';
 import { AudienceSwitch } from '../AudienceSwitch.tsx';
 import { KindIcon } from '../KindIcon.tsx';
 import { ExportBox } from '../ExportBox.tsx';
+import { DueField, takesDue } from '../DueField.tsx';
 import { OrganiseCard } from '../Organise.tsx';
 import { isHiddenFromAi, Lock } from '../Lock.tsx';
 import { LinkGroups } from '../NodeLinks.tsx';
@@ -67,6 +68,7 @@ export function NodeCard({ id, onClose }: { id: string; onClose: () => void }) {
               </div>
             )}
 
+            {takesDue(n) && <DueField key={n.id} node={n} run={run} busy={busy} />}
             <AudienceSwitch audience="ai" node={n} areaTitle={area ?? null} run={run} busy={busy} />
             <OrganiseCard detail={d} />
             {(n.kind === 'area' || n.kind === 'group') && <ExportBox key={n.id} node={n} />}

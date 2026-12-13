@@ -8,7 +8,7 @@ import type {
 import { effectiveHidden } from '../../privacy.ts';
 import { StorageError } from '../../storage/types.ts';
 import { TASK_KINDS, whatMoved } from '../../storage/moved.ts';
-import { localDate, normHiddenFrom } from '../../storage/util.ts';
+import { localDate, normDue, normHiddenFrom } from '../../storage/util.ts';
 import type { QueryResult, Storage } from '../../storage/types.ts';
 
 let counter = 0;
@@ -59,11 +59,11 @@ export class FakeStorage implements Storage {
   }
 
   // ---- seeding helpers (not part of Storage)
-  addNode(n: { id?: string; title: string; kind?: string; notes?: string; status?: Status | null; hiddenFrom?: Audience[] }): GraphNode {
+  addNode(n: { id?: string; title: string; kind?: string; notes?: string; status?: Status | null; due?: string | null; hiddenFrom?: Audience[] }): GraphNode {
     const now = new Date().toISOString();
     const node: GraphNode = {
       id: n.id ?? rid('n_'), title: n.title, kind: n.kind ?? 'note', notes: n.notes ?? '', status: n.status ?? null,
-      createdAt: now, updatedAt: now, areaId: null, degree: 0,
+      due: normDue(n.due), createdAt: now, updatedAt: now, areaId: null, degree: 0,
       hiddenFrom: n.hiddenFrom ? normHiddenFrom(n.hiddenFrom) : [], hiddenEffective: [],
     };
     this.state.nodes.set(node.id, node);
@@ -309,7 +309,7 @@ export class FakeStorage implements Storage {
       for (const op of request.ops as Op[]) {
         switch (op.op) {
           case 'createNode': {
-            const n = this.addNode({ title: op.title, kind: op.kind, notes: op.notes, status: op.status ?? null });
+            const n = this.addNode({ title: op.title, kind: op.kind, notes: op.notes, status: op.status ?? null, due: op.due });
             if (op.tempId) idMap[op.tempId] = n.id;
             cite(n.id, op.cite);
             counts.nodes++; touched.add(n.id);
@@ -319,6 +319,7 @@ export class FakeStorage implements Storage {
             const n = this.state.nodes.get(need(real(op.id)))!;
             if (request.actor === 'ai' && 'hiddenFrom' in op.patch) throw new StorageError('invalid', 'The AI cannot change who may read a node.');
             const patch = { ...op.patch } as Record<string, unknown>;
+            if (patch.due !== undefined) patch.due = normDue(patch.due);
             if (patch.hiddenFrom !== undefined) patch.hiddenFrom = normHiddenFrom(patch.hiddenFrom);
             Object.assign(n, patch, { updatedAt: new Date().toISOString() });
             touched.add(n.id);

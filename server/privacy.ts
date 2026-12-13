@@ -62,10 +62,10 @@ export function hiddenIds(audience: Audience, nodes: Iterable<GraphNode>): Set<s
 
 // ---------------------------------------------------------------- redaction
 
-/** A node as the audience may see it: a hidden one keeps id, kind, area and links, loses title, notes and status. */
+/** A node as the audience may see it: a hidden one keeps id, kind, area and links, loses title, notes, status and due date. */
 export function redactNode(audience: Audience, n: GraphNode): GraphNode {
   if (canSee(audience, n)) return n;
-  return { ...n, title: privateTitle(n.kind), notes: '', status: null };
+  return { ...n, title: privateTitle(n.kind), notes: '', status: null, due: null };
 }
 
 export function redactRef(r: NodeRef, hidden: ReadonlySet<string>): NodeRef {

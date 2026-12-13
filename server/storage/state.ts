@@ -11,6 +11,8 @@ export interface NodeRec {
   kind: string;
   notes: string;
   status: Status | null;
+  /** YYYY-MM-DD, or null. */
+  due: string | null;
   createdAt: string;
   updatedAt: string;
   /** Audiences this node itself is hidden from. */

@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 import type { Page, Route } from 'playwright-core';
 import type {
   AiProfile, AiProfileView, AppliedChange, CheckinRun, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest,
-  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing, DuplicateList, DuplicatePair, DuplicateGroup, DuplicateDismissal,
+  GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, DueList, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing, DuplicateList, DuplicatePair, DuplicateGroup, DuplicateDismissal,
   SearchHit, Series, Source, SourceSummary, StarterQuestions, Status, Subgraph, TimelineEntry,
 } from '../shared/types.ts';
 
@@ -125,7 +125,7 @@ function buildGraph(): MockGraph {
   const nodes: GraphNode[] = [];
   const links: GraphLink[] = [];
   const mk = (title: string, kind: string, status: Status | null, notes: string, areaId: string | null, i: number): GraphNode => ({
-    id: hex('n', i), title, kind, notes, status, createdAt: iso(40 - (i % 30)), updatedAt: iso(i % 9), areaId, degree: 0, hiddenFrom: [], hiddenEffective: [],
+    id: hex('n', i), title, kind, notes, status, due: null, createdAt: iso(40 - (i % 30)), updatedAt: iso(i % 9), areaId, degree: 0, hiddenFrom: [], hiddenEffective: [],
   });
   AREA_TITLES.forEach((t, i) => {
     const id = hex('n', i);
@@ -178,6 +178,12 @@ const DUP_TITLES: [string, string, DuplicatePair['why']][] = [['Weekly review', 
 const DUP_GROUP = ['Social battery', 'Logic-first', 'The dam'];
 const ref = (n: GraphNode): NodeRef => ({ id: n.id, title: n.title, kind: n.kind, status: n.status });
 const titleId = (t: string) => G.nodes.find((n) => n.title === t)!.id;
+/** Due dates in the mock, as days from today: one overdue, one this week, one far enough off to be on the timeline only. */
+function resetDue() {
+  for (const n of G.nodes) n.due = null;
+  for (const [t, k] of [['Emergency fund', -2], ['Sleep debt', 3], ['Journaling', 30]] as const) byId(titleId(t))!.due = dayOffset(-k);
+}
+resetDue();
 
 const SOURCES: Source[] = [
   { id: 's_a0000001', title: 'Quiz summary', kind: 'paste', filename: null, hash: 'h1', createdAt: iso(30),
@@ -495,6 +501,18 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     ];
     return { body: { date: dayOffset(0), groups } satisfies OnThisDay };
   }
+  if (key === 'GET /due') {
+    const today = query.get('date') ?? dayOffset(0);
+    const days = Number(query.get('days') ?? 7);
+    const items = state.emptyMode
+      ? []
+      : G.nodes
+          .filter((n) => n.due && !state.stale.closed[n.id])
+          .map((n) => ({ node: n, due: n.due!, daysLeft: Math.round((Date.parse(n.due!) - Date.parse(today)) / 86400000) }))
+          .filter((d) => d.daysLeft <= days)
+          .sort((a, b) => a.daysLeft - b.daysLeft);
+    return { body: { today, days, total: items.length, items } satisfies DueList };
+  }
   if (key === 'GET /stale') {
     const gone = new Set([...state.stale.snoozed.filter((id) => !state.stale.unsnoozed.includes(id)), ...Object.keys(state.stale.closed)]);
     const items: StaleThing[] = state.emptyMode
@@ -560,6 +578,7 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     const touched = ops.flatMap((o) => ('id' in o ? [o.id] : 'nodeId' in o ? [o.nodeId] : []));
     for (const o of ops) {
       if (o.op === 'updateNode' && (o.patch.status === 'done' || o.patch.status === 'rejected')) state.stale.closed[o.id] = o.patch.status;
+      if (o.op === 'updateNode' && o.patch.due !== undefined) byId(o.id)!.due = o.patch.due;
       if (o.op === 'mergeNodes') state.dups.merged[o.removeId] = o.keepId;
       if (o.op === 'updateNode' && o.patch.hiddenFrom) {
         byId(o.id)!.hiddenFrom = [...o.patch.hiddenFrom].sort();
@@ -671,7 +690,7 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
       const newId = hex('n', 900);
       if (!byId(newId)) {
         const health = G.nodes.find((n) => n.title === 'Work')!;
-        G.nodes.push({ id: newId, title: 'Pre-demo run-through', kind: 'practice', notes: 'One full run the night before.', status: 'active', createdAt: iso(0), updatedAt: iso(0), areaId: health.id, degree: 1, hiddenFrom: [], hiddenEffective: [] });
+        G.nodes.push({ id: newId, title: 'Pre-demo run-through', kind: 'practice', notes: 'One full run the night before.', status: 'active', due: null, createdAt: iso(0), updatedAt: iso(0), areaId: health.id, degree: 1, hiddenFrom: [], hiddenEffective: [] });
         G.links.push({ id: hex('l', 900), from: newId, to: titleId('Demo'), type: 'PREPARED_WITH', note: '', createdAt: iso(0) });
       }
       const change: Change = { id: 'c_new', actor: 'ai', summary: 'Accepted 6 items from "Quiz summary"', createdAt: iso(0), undone: false, undoneAt: null, sourceId: 's_a0000001', counts: { nodes: 2, links: 2, entries: 1 } };
@@ -1086,6 +1105,48 @@ async function main() {
         state.stale = { snoozed: [], unsnoozed: [], closed: {} };
       });
 
+      await step('due-soon', async () => {
+        await tabTo('inbox');
+        await see('[data-testid="due-soon-card"]', 'the Due soon card in the Inbox');
+        const rows = page.locator('[data-testid="due-row"]');
+        if ((await rows.count()) !== 2) throw new Error(`${await rows.count()} rows are due soon, expected 2`);
+        const first = (await rows.first().innerText()).replace(/\s+/g, ' ');
+        if (!first.includes('Emergency fund') || !first.includes('2 days overdue')) throw new Error(`the first row reads "${first}"`);
+        await page.locator('[data-testid="due-soon-card"]').scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        await shot('inbox-due');
+
+        // A week later counts from today for something overdue.
+        const fund = titleId('Emergency fund');
+        const row = `[data-testid="due-row"][data-id="${fund}"]`;
+        await page.locator(`${row} [data-testid="due-later"]`).click();
+        await page.waitForFunction(`document.querySelector('[data-testid="due-row"]')?.getAttribute('data-id') !== "${fund}"`, undefined, { timeout: 5000 });
+        if (byId(fund)!.due !== dayOffset(-7)) throw new Error(`+1 week sent ${byId(fund)!.due}`);
+
+        const debt = titleId('Sleep debt');
+        await page.locator(`[data-testid="due-row"][data-id="${debt}"] [data-testid="due-done"]`).click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="due-row"][data-id="${debt}"]')`, undefined, { timeout: 5000 });
+        if (state.stale.closed[debt] !== 'done') throw new Error('Done did not reach the server');
+
+        // The node card shows the date, and it can be changed or removed there.
+        await page.locator(`${row} .stale-open`).click();
+        const input = page.locator('[data-testid="node-card"] [data-testid="due-input"]');
+        await see('[data-testid="node-card"] [data-testid="due-input"]', 'the due date on the node card');
+        if ((await input.inputValue()) !== dayOffset(-7)) throw new Error(`the card shows ${await input.inputValue()}`);
+        await input.fill(dayOffset(-12));
+        await page.locator('[data-testid="node-card"] [data-testid="due-save"]').click();
+        await see('[data-testid="node-card"] [data-testid="due-remove"]', 'the saved date');
+        if (byId(fund)!.due !== dayOffset(-12)) throw new Error(`Save date sent ${byId(fund)!.due}`);
+        await shot('node-card-due');
+        await page.locator('[data-testid="node-card"] [data-testid="due-remove"]').click();
+        await page.waitForFunction(`!document.querySelector('[data-testid="node-card"] [data-testid="due-remove"]')`, undefined, { timeout: 5000 });
+        if (byId(fund)!.due !== null) throw new Error('Remove did not clear the date');
+        await page.locator('[data-testid="sheet-close"]').click();
+        await page.waitForTimeout(250);
+        state.stale = { snoozed: [], unsnoozed: [], closed: {} };
+        resetDue();
+      });
+
       await step('duplicates', async () => {
         await tabTo('inbox');
         await see('[data-testid="dup-card"]', 'the Maybe the same card in the Inbox');
@@ -1430,6 +1491,17 @@ async function main() {
         if (v === 'history') await page.waitForTimeout(200);
       });
     }
+
+    await step('timeline-due', async () => {
+      if (!MOCK) return;
+      await openView('timeline');
+      await see('[data-testid="timeline-due"]', 'the due dates on the timeline');
+      const rows = page.locator('[data-testid="timeline-due-row"]');
+      if ((await rows.count()) !== 3) throw new Error(`${await rows.count()} due dates on the timeline, expected 3`);
+      const first = (await rows.first().innerText()).replace(/\s+/g, ' ');
+      if (!first.includes('Emergency fund') || !first.includes('2 days overdue')) throw new Error(`the first due row reads "${first}"`);
+      await shot('timeline-due');
+    });
 
     // Select a node by searching for it with the keyboard shortcut.
     await step('select-node', async () => {
@@ -1971,6 +2043,23 @@ async function main() {
         await bigEnough('[data-testid="stale-done"], [data-testid="stale-snooze"], [data-testid="stale-drop"], [data-testid="stale-all"], .stale-open', 'a Gone quiet control');
         await pg.waitForTimeout(300);
         await pshot('inbox-stale');
+      });
+
+      await pstep('due-soon', async () => {
+        await ptab('inbox');
+        await psee('[data-testid="due-soon-card"]', 'the Due soon card');
+        await pg.locator('[data-testid="due-soon-card"]').scrollIntoViewIfNeeded();
+        await noSideways('the Due soon card');
+        await bigEnough('[data-testid="due-done"], [data-testid="due-later"], [data-testid="due-drop"], [data-testid="due-soon-card"] .stale-open', 'a Due soon control');
+        await pg.waitForTimeout(300);
+        await pshot('inbox-due');
+        await pg.locator(`[data-testid="due-row"][data-id="${titleId('Emergency fund')}"] .stale-open`).click();
+        await psee('[data-testid="node-card"] [data-testid="due-input"]', 'the due date on the node card');
+        await noSideways('the node card with a due date');
+        await bigEnough('[data-testid="node-card"] [data-testid="due-input"], [data-testid="node-card"] [data-testid="due-remove"]', 'a due date control');
+        await pshot('node-card-due');
+        await pg.locator('[data-testid="sheet-close"]').click();
+        await pg.waitForTimeout(250);
       });
 
       await pstep('duplicates', async () => {

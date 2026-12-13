@@ -8,6 +8,7 @@ import { timeAgo } from '../ui.tsx';
 import { ActivityCard, DoneCard, EmptyCard, FailedCard, QuestionsCard, ReadingCard, ReviewCard } from './cards.tsx';
 import { goMore, startRun } from './nav.ts';
 import { DuplicatesCard } from './DuplicatesCard.tsx';
+import { DueSoonCard } from './DueSoonCard.tsx';
 import { StaleCard } from './StaleCard.tsx';
 import { TabHeader } from './parts.tsx';
 
@@ -65,6 +66,7 @@ export function InboxTab() {
             {it.node}
           </div>
         ))}
+        <DueSoonCard />
         <StaleCard />
         <DuplicatesCard />
         <ActivityCard />

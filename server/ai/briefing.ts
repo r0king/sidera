@@ -43,7 +43,7 @@ export async function talkBriefing(storage: Storage, date: string): Promise<stri
   const recent = recentAll.filter((e) => !unseen.has(e.nodeId)).slice(0, MAX_ENTRIES);
 
   const numbers = `Last 7 days (${from} to ${date}): ${digest.changes} change${digest.changes === 1 ? '' : 's'}, ${digest.nodesCreated.length} new node${digest.nodesCreated.length === 1 ? '' : 's'}, ${digest.entries.length} log entr${digest.entries.length === 1 ? 'y' : 'ies'}.`;
-  const openLines = open.map((n) => `- [${n.kind}] ${oneLine(n.title, 70)} (${n.id})${n.status ? ', ' + n.status : ''}`);
+  const openLines = open.map((n) => `- [${n.kind}] ${oneLine(n.title, 70)} (${n.id})${n.status ? ', ' + n.status : ''}${n.due ? ', due ' + n.due : ''}`);
   const entryLines = recent.map((e) => `- ${e.date} ${oneLine(e.nodeTitle, 40)} (${e.nodeId}): ${oneLine(e.text, 100)}${e.value !== null && e.value !== undefined ? ` [${e.value}${e.unit ? ' ' + e.unit : ''}]` : ''}`);
   const quiet = digest.neglected.map((a) => (hiddenAreas.has(a.id) ? privateTitle('area') : a.title)).join(', ') || 'none';
 

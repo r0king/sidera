@@ -5,6 +5,7 @@ import type { Context } from 'hono';
 import type { Change, Op, Status } from '../../shared/types.ts';
 import type { AppContext } from '../context.ts';
 import { onThisDay } from '../onthisday.ts';
+import { dueThings } from '../due.ts';
 import { buildExport, exportFile } from '../export.ts';
 import { dismissGroup, dismissPair, likelyDuplicates, undismissGroup, undismissPair } from '../duplicates.ts';
 import { createMeaningIndex } from '../duplicates-meaning.ts';
@@ -113,6 +114,10 @@ export function graphRoutes(ctx: AppContext): Hono {
 
   // The page sends its own date, so a phone in another time zone sees its own "today".
   app.get('/api/on-this-day', async (c) => c.json(await onThisDay(storage, dateParam(c, 'date') ?? localDate(new Date()))));
+
+  app.get('/api/due', async (c) =>
+    c.json(await dueThings(storage, dateParam(c, 'date') ?? localDate(new Date()), { days: intParam(c, 'days', 0, 3650) })),
+  );
 
   app.get('/api/stale', async (c) => c.json(await staleThings(storage)));
 

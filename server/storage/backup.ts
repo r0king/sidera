@@ -12,8 +12,8 @@ const DATED = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/;
 const EXPORTS: { file: string; query: string; shape?: (r: Record<string, unknown>) => Record<string, unknown> }[] = [
   {
     file: 'nodes.jsonl',
-    query: 'MATCH (n:Thing) RETURN n.id AS id, n.title AS title, n.kind AS kind, n.notes AS notes, n.status AS status, n.createdAt AS createdAt, n.updatedAt AS updatedAt, n.hiddenFrom AS hiddenFrom ORDER BY n.createdAt, n.id',
-    shape: (r) => ({ ...r, hiddenFrom: readHiddenFrom(r.hiddenFrom) }),
+    query: 'MATCH (n:Thing) RETURN n.id AS id, n.title AS title, n.kind AS kind, n.notes AS notes, n.status AS status, n.due AS due, n.createdAt AS createdAt, n.updatedAt AS updatedAt, n.hiddenFrom AS hiddenFrom ORDER BY n.createdAt, n.id',
+    shape: (r) => ({ ...r, due: r.due || null, hiddenFrom: readHiddenFrom(r.hiddenFrom) }),
   },
   {
     file: 'links.jsonl',

@@ -2,7 +2,7 @@
 // All bodies are JSON. Failures return ApiError (see types.ts) with a 4xx/5xx status.
 // The server listens on 127.0.0.1 only.
 import type {
-  AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
+  AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, DueList, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
   Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView, ExportFormat,
 } from './types.ts';
@@ -44,6 +44,12 @@ export interface GraphApi {
    * (default: today on this machine). Only dates with something on them; at most 8 entries and 8 nodes each.
    */
   'GET /api/on-this-day': { query: { date?: string }; response: OnThisDay };
+
+  /**
+   * Open tasks and issues with a due date that has passed or is within `days` days (default 7, at most 3650)
+   * of `date` (default: today on this machine), soonest first, at most 100.
+   */
+  'GET /api/due': { query: { date?: string; days?: number }; response: DueList };
 
   /**
    * Open tasks and issues (status none or active) with no edit, log entry or link for 14 days, longest

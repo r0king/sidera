@@ -35,7 +35,7 @@ export async function privateText(storage: Storage): Promise<PrivateText> {
 }
 
 function lite(n: GraphNode) {
-  return { id: n.id, title: n.title, kind: n.kind, status: n.status, degree: n.degree };
+  return { id: n.id, title: n.title, kind: n.kind, status: n.status, ...(n.due ? { due: n.due } : {}), degree: n.degree };
 }
 function liteLink(l: GraphLink) {
   return { from: l.from, to: l.to, type: l.type, ...(l.note ? { note: trim(l.note, 120) } : {}) };
@@ -80,6 +80,7 @@ registerTool({
     const priv = !canSee(WHO, raw.node);
     const out = {
       id: d.node.id, title: d.node.title, kind: d.node.kind, status: d.node.status,
+      ...(d.node.due ? { due: d.node.due } : {}),
       ...(priv ? { private: true, areaId: raw.node.areaId, note: 'This is private. You may link to it by id, and add log entries to it, but you cannot read it or change its title, kind or notes.' } : {}),
       notes: trim(d.node.notes, 1500),
       links: d.links.slice(0, 40).map((l) => ({

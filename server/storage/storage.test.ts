@@ -868,7 +868,7 @@ test('backup writes the engine copy and readable text files, and prunes only old
     const nodes = read('nodes.jsonl');
     assert.equal(nodes.length, 12);
     assert.deepEqual(nodes.find((n) => n.id === r.idMap['tmp:a']), {
-      id: r.idMap['tmp:a'], title: 'Backed up', kind: 'note', notes: 'line\nbreak', status: '', createdAt: r.change.createdAt, updatedAt: r.change.createdAt, hiddenFrom: [],
+      id: r.idMap['tmp:a'], title: 'Backed up', kind: 'note', notes: 'line\nbreak', status: '', due: null, createdAt: r.change.createdAt, updatedAt: r.change.createdAt, hiddenFrom: [],
     });
     const links = read('links.jsonl');
     assert.equal(links.length, 1);

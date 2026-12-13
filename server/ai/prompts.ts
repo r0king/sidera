@@ -95,6 +95,7 @@ const GRAPH_RULES = `The graph holds one person's life: nodes (things, with a ki
 - A detail that is only a way of seeing or describing something belongs in that node's notes, not in a node of its own.
 - Something that happened on a date, or a measurement, is a log entry on a node, not a node. Put a number and unit on the entry when the text has one.
 - A status of "rejected" means a fix or idea the person turned down. Keep those as nodes with that status and the reason in the notes; they stop it being proposed again.
+- A task or issue with a deadline, or a day it is to be done on, carries it as "due" (YYYY-MM-DD), not only in its notes. Set it only when a date or a day is given and you can tell which date is meant; never invent one. A moved deadline is an edit of "due".
 - A one-off event and the reusable method used for it are two nodes: the event happens once, the method is used again.`;
 
 export function questionsSystem(meta: Meta): string {

@@ -105,6 +105,7 @@ export async function buildExport(storage: ExportStorage, opts: ExportOptions = 
       title: n.title,
       kind: n.kind,
       status: n.status,
+      due: n.due,
       notes: n.notes,
       areaId: n.areaId,
       private: isMarkedPrivate(n),
@@ -181,7 +182,7 @@ export function toMarkdown(data: GraphExport): string {
 
   /** Everything under a node's heading. */
   const body = (n: ExportedNode) => {
-    out.push('', `*${[n.kind, n.status, n.private ? 'private' : null].filter(Boolean).join(', ')}*`);
+    out.push('', `*${[n.kind, n.status, n.due ? `due ${n.due}` : null, n.private ? 'private' : null].filter(Boolean).join(', ')}*`);
     if (n.notes.trim()) out.push('', block(n.notes));
     const links = linksOf.get(n.id) ?? [];
     if (links.length) {

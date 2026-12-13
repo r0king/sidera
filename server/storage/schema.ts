@@ -12,6 +12,10 @@ export const EXAMPLE_QUERIES: { question: string; cypher: string }[] = [
     cypher: "MATCH (n:Thing) WHERE n.status = 'rejected' RETURN n.id AS id, n.title AS title, n.notes AS notes",
   },
   {
+    question: 'What is still to do, soonest due first?',
+    cypher: "MATCH (n:Thing) WHERE n.due <> '' AND (n.status = '' OR n.status = 'active') RETURN n.id AS id, n.title AS title, n.due AS due ORDER BY n.due LIMIT 20",
+  },
+  {
     question: 'Numbers logged on a node over time',
     cypher: 'MATCH (e:Entry)-[:ENTRY_OF]->(n:Thing) WHERE e.value IS NOT NULL AND toLower(n.title) CONTAINS \'run\' RETURN n.title AS node, e.date AS date, e.value AS value, e.unit AS unit ORDER BY e.date LIMIT 50',
   },
@@ -28,7 +32,7 @@ export function schemaText(m: Meta): string {
     'The graph is read with Cypher in a read-only session. Any write is refused.',
     '',
     'Nodes',
-    '  (:Thing {id, title, kind, notes, status, createdAt, updatedAt})   a person, goal, habit, idea, area ... kind is lower case. status is active, paused, done, rejected, or an empty string for none.',
+    '  (:Thing {id, title, kind, notes, status, due, createdAt, updatedAt})   a person, goal, habit, idea, area ... kind is lower case. status is active, paused, done, rejected, or an empty string for none. due is text like 2025-03-31, empty or missing when there is no due date.',
     '  (:Entry {id, nodeId, date, text, value, unit, createdAt})          a dated log entry. date is text like 2025-03-31 and sorts correctly. value (a number) and unit may be null.',
     '  (:Source {id, title, kind, filename, text, hash, createdAt})       text that was read in. kind is paste, file, capture or talk.',
     '',

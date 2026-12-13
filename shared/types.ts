@@ -38,6 +38,8 @@ export interface GraphNode {
   kind: string;
   notes: string;
   status: Status | null;
+  /** The day it is due, YYYY-MM-DD, or null. Meant for tasks and issues. */
+  due: string | null;
   createdAt: string; // ISO timestamp
   updatedAt: string;
   /** The nearest area node, used for colour. An area's areaId is its own id. Null when no area is reachable. */
@@ -195,6 +197,26 @@ export interface StaleList {
   items: StaleThing[];
 }
 
+/** An open task or issue with a due date. */
+export interface DueThing {
+  node: GraphNode;
+  /** YYYY-MM-DD */
+  due: string;
+  /** Days from `today` to the due date: 0 is today, below 0 is overdue. */
+  daysLeft: number;
+}
+
+export interface DueList {
+  /** The day the list was made for, YYYY-MM-DD. */
+  today: string;
+  /** How many days ahead were looked at. */
+  days: number;
+  /** How many there are in all; `items` may hold fewer. */
+  total: number;
+  /** Soonest first, so overdue ones lead. */
+  items: DueThing[];
+}
+
 /** One node of a likely-duplicate pair, with how much hangs off it. */
 export interface DuplicateSide {
   node: GraphNode;
@@ -274,6 +296,7 @@ export interface ExportedNode {
   title: string;
   kind: string;
   status: Status | null;
+  due: string | null;
   notes: string;
   areaId: string | null;
   /** Hidden from the AI or from sharing, by its own mark or its area's. */
@@ -320,8 +343,8 @@ export interface Meta {
  * of a createNode earlier in the same list.
  */
 export type Op =
-  | { op: 'createNode'; tempId?: string; title: string; kind: string; notes?: string; status?: Status | null; cite?: CiteRef }
-  | { op: 'updateNode'; id: string; patch: { title?: string; kind?: string; notes?: string; status?: Status | null; hiddenFrom?: Audience[] } }
+  | { op: 'createNode'; tempId?: string; title: string; kind: string; notes?: string; status?: Status | null; due?: string | null; cite?: CiteRef }
+  | { op: 'updateNode'; id: string; patch: { title?: string; kind?: string; notes?: string; status?: Status | null; due?: string | null; hiddenFrom?: Audience[] } }
   | { op: 'deleteNode'; id: string }
   | { op: 'createLink'; from: string; to: string; type: string; note?: string }
   | { op: 'updateLink'; id: string; patch: { type?: string; note?: string } }

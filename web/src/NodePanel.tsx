@@ -6,6 +6,7 @@ import { clearPath, clearSelection, commit, openSource, selectNode, showMoreLink
 import { AudienceSwitch } from './AudienceSwitch.tsx';
 import { KindIcon } from './KindIcon.tsx';
 import { ExportBox } from './ExportBox.tsx';
+import { DueField, takesDue } from './DueField.tsx';
 import { OrganiseCard } from './Organise.tsx';
 import { isHiddenFromAi, Lock } from './Lock.tsx';
 import { LinkGroups } from './NodeLinks.tsx';
@@ -142,6 +143,7 @@ function NodePanelFor({ id }: { id: string }) {
           </select>
         </label>
       </div>
+      {takesDue(n) && <DueField node={n} run={run} busy={busy} />}
       <AudienceSwitch audience="ai" node={n} areaTitle={areaTitle} run={run} busy={busy} />
       <OrganiseCard detail={d} />
       {err && (

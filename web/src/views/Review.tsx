@@ -4,6 +4,7 @@ import type { Change, Op, Proposal, ProposalItem, ProposalSummary, Status } from
 import { api, errorMessage, isCode } from '../api.ts';
 import { acceptProposal, answerProposal, conflictText, discardProposal, goView, proposalChanged, undoChange } from '../actions.ts';
 import { Lock, opTouchesHidden } from '../Lock.tsx';
+import { DUE_KINDS } from '../dueText.ts';
 import { notify, setState, useApp } from '../store.ts';
 import { Empty, ErrorBox, Loading, PanelHeader, plural, timeAgo, useAsync } from '../ui.tsx';
 
@@ -421,6 +422,12 @@ function OpEditor({ op, onChange }: { op: Op; onChange: (op: Op) => void }) {
             ))}
           </select>
         </label>
+        {(DUE_KINDS.includes(op.kind) || op.due) && (
+          <label>
+            Due date
+            <input type="date" value={op.due ?? ''} onChange={(e) => onChange({ ...op, due: e.target.value || null })} />
+          </label>
+        )}
         <label>
           Notes
           <textarea rows={3} value={op.notes ?? ''} onChange={(e) => onChange({ ...op, notes: e.target.value })} />
@@ -455,6 +462,12 @@ function OpEditor({ op, onChange }: { op: Op; onChange: (op: Op) => void }) {
                 </option>
               ))}
             </select>
+          </label>
+        )}
+        {'due' in patch && (
+          <label>
+            Due date
+            <input type="date" value={patch.due ?? ''} onChange={(e) => set('due', e.target.value || null)} />
           </label>
         )}
         {'notes' in patch && (

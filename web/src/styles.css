@@ -618,6 +618,13 @@ html[data-kb="open"] .tabbar { display: none; }
 .stale-open:hover, .stale-open:active { background: var(--s2); border-color: var(--line); }
 .stale-actions { display: flex; gap: 6px; flex: none; margin-left: auto; }
 .stale-all { align-self: center; min-height: 44px; }
+.otd-sub.due-late, .due-words.late, .tl-entry .text.due-late { color: var(--danger); }
+.due-field { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.due-field label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui); color: var(--text-3); }
+.due-field input { width: auto; min-height: 44px; }
+.due-field .btn { min-height: 44px; }
+.tl-due h3 { font-size: var(--fs-ui); color: var(--text-3); margin: var(--sp-2) 0; padding: 2px 0; font-weight: 600; }
+.tl-due { margin-bottom: var(--sp-4); }
 .dup-pair { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .dup-pair:last-child { border-bottom: 0; }
 .dup-why { padding: 0 8px; }

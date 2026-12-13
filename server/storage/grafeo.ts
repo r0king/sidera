@@ -136,12 +136,12 @@ export class GrafeoStorage implements Storage {
     const root = new GraphState();
     const nodes = await rows(
       this.dbx,
-      'MATCH (n:Thing) RETURN n.id AS id, n.title AS title, n.kind AS kind, n.notes AS notes, n.status AS status, n.createdAt AS createdAt, n.updatedAt AS updatedAt, n.hiddenFrom AS hiddenFrom',
+      'MATCH (n:Thing) RETURN n.id AS id, n.title AS title, n.kind AS kind, n.notes AS notes, n.status AS status, n.due AS due, n.createdAt AS createdAt, n.updatedAt AS updatedAt, n.hiddenFrom AS hiddenFrom',
     );
     for (const r of nodes) {
       root.putNode({
         id: r.id as string, title: r.title as string, kind: r.kind as string, notes: (r.notes as string) ?? '',
-        status: (r.status as Status) || null, createdAt: r.createdAt as string, updatedAt: r.updatedAt as string,
+        status: (r.status as Status) || null, due: (r.due as string) || null, createdAt: r.createdAt as string, updatedAt: r.updatedAt as string,
         hiddenFrom: readHiddenFrom(r.hiddenFrom),
       });
     }

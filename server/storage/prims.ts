@@ -10,7 +10,7 @@ import { embedTextOf, normLinkType, plain, readHiddenFrom } from './util.ts';
 export type Prim =
   | { p: 'putNode'; node: NodeRec }
   /** `expect` (set on reversing steps) holds the values the field must still have; otherwise a later edit made this undo unsafe. */
-  | { p: 'setNode'; id: string; set: Partial<Pick<NodeRec, 'title' | 'kind' | 'notes' | 'status' | 'updatedAt' | 'hiddenFrom'>>; expect?: Partial<NodeRec> }
+  | { p: 'setNode'; id: string; set: Partial<Pick<NodeRec, 'title' | 'kind' | 'notes' | 'status' | 'due' | 'updatedAt' | 'hiddenFrom'>>; expect?: Partial<NodeRec> }
   | { p: 'delNode'; id: string }
   | { p: 'putLink'; link: LinkRec }
   | { p: 'delLink'; id: string }
@@ -89,6 +89,7 @@ const nodeParams = (n: NodeRec) => ({
   kind: n.kind,
   notes: n.notes,
   status: n.status ?? '',
+  due: n.due ?? '',
   createdAt: n.createdAt,
   updatedAt: n.updatedAt,
   hiddenFrom: JSON.stringify(n.hiddenFrom ?? []),
@@ -105,10 +106,11 @@ export async function exec(ctx: ExecCtx, prim: Prim): Promise<Prim> {
   const { tx, state } = ctx;
   switch (prim.p) {
     case 'putNode': {
-      const n: NodeRec = { ...prim.node, hiddenFrom: readHiddenFrom(JSON.stringify(prim.node.hiddenFrom ?? [])) };
+      // A step saved before due dates existed has no `due`.
+      const n: NodeRec = { ...prim.node, due: prim.node.due ?? null, hiddenFrom: readHiddenFrom(JSON.stringify(prim.node.hiddenFrom ?? [])) };
       if (state.getNode(n.id)) conflict(`"${n.title}" cannot be put back because that id is already in use.`);
       await tx.execute(
-        'CREATE (n:Thing {id: $id, title: $title, kind: $kind, notes: $notes, status: $status, createdAt: $createdAt, updatedAt: $updatedAt, hiddenFrom: $hiddenFrom, searchText: $searchText})',
+        'CREATE (n:Thing {id: $id, title: $title, kind: $kind, notes: $notes, status: $status, due: $due, createdAt: $createdAt, updatedAt: $updatedAt, hiddenFrom: $hiddenFrom, searchText: $searchText})',
         nodeParams(n),
       );
       state.putNode({ ...n });
@@ -134,7 +136,7 @@ export async function exec(ctx: ExecCtx, prim: Prim): Promise<Prim> {
         was[k] = (prim.set as Record<string, unknown>)[k];
       }
       await tx.execute(
-        'MATCH (n:Thing {id: $id}) SET n.title = $title, n.kind = $kind, n.notes = $notes, n.status = $status, n.updatedAt = $updatedAt, n.hiddenFrom = $hiddenFrom, n.searchText = $searchText',
+        'MATCH (n:Thing {id: $id}) SET n.title = $title, n.kind = $kind, n.notes = $notes, n.status = $status, n.due = $due, n.updatedAt = $updatedAt, n.hiddenFrom = $hiddenFrom, n.searchText = $searchText',
         nodeParams(next),
       );
       state.putNode(next);

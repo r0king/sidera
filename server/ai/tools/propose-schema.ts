@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 const status = z.enum(['active', 'paused', 'done', 'rejected']);
+const due = z.string().nullish();
 
 export const proposeSchema = z.object({
   newNodes: z.array(z.object({
@@ -11,6 +12,7 @@ export const proposeSchema = z.object({
     kind: z.string().describe('Lower case. Prefer a kind already in use.'),
     notes: z.string().nullish().describe('What the node holds, in a few sentences.'),
     status: status.nullish().describe('Only when the text says so, for example a fix that was turned down is "rejected".'),
+    due: due.describe('For a task or issue only: the day it is due, YYYY-MM-DD. Only when the text gives a deadline or a day for it.'),
     area: z.string().nullish().describe('The exact name of the area this belongs to, or null.'),
     quote: z.string().nullish().describe('Verbatim passage from the source this node is based on.'),
     reason: z.string().nullish().describe('One line on why this node is worth having.'),
@@ -20,6 +22,7 @@ export const proposeSchema = z.object({
     title: z.string().nullish(),
     kind: z.string().nullish(),
     status: status.nullish(),
+    due: due.describe('For a task or issue only: a new or changed due date, YYYY-MM-DD.'),
     appendNotes: z.string().nullish().describe('Text to add after the existing notes. Existing notes are kept.'),
     quote: z.string().nullish(),
     reason: z.string().nullish(),
