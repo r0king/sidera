@@ -843,11 +843,10 @@ html, body { touch-action: pan-x pan-y; overscroll-behavior: none; }
 .hover-kind { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ---------------------------------------------------------------- sort into groups */
-.organise-card { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: start; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--s1); }
+.organise-card { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: start; margin: 12px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 14px; background: linear-gradient(160deg, var(--accent-soft), var(--s1) 65%); }
 .organise-card .oc-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--accent-text); background: var(--accent-soft); }
 .organise-card .oc-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .organise-card .btn { grid-column: 2; justify-self: start; margin-top: 4px; }
-.organise-card.crowded { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: linear-gradient(160deg, var(--accent-soft), var(--s1) 65%); }
 
 /* ---------------------------------------------------------------- sign-in, security */
 .login-wait { min-height: 100dvh; background: var(--bg); }

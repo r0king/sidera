@@ -1310,6 +1310,47 @@ async function main() {
         await page.locator('[data-testid="sheet-close"]').click();
       });
 
+      // "Sort into groups" waits until 15 things sit straight under an area.
+      await step('sort-into-groups', async () => {
+        if (!MOCK) return;
+        const work = titleId('Work');
+        const card = page.locator('[data-testid="node-card"]');
+        const nodes = G.nodes.length;
+        const links = G.links.length;
+        const direct = () => G.links.filter((l) => l.to === work && l.type === 'PART_OF').length;
+        const fillTo = (count: number) => {
+          while (direct() < count) {
+            const i = 700 + G.nodes.length - nodes;
+            const id = hex('n', i);
+            G.nodes.push({ ...byId(titleId('Demo'))!, id, title: `Errand ${i}`, kind: 'task', areaId: work });
+            G.links.push({ id: hex('l', i), from: id, to: work, type: 'PART_OF', note: '', createdAt: iso(1) });
+          }
+        };
+        const open = async () => {
+          await page.locator('#map-search').fill('Work');
+          await page.locator('.picker-list button').filter({ hasText: 'Work' }).first().click();
+          await see('[data-testid="node-card"] [data-testid="export-open"]', 'the Work card');
+        };
+        try {
+          await tabTo('graph');
+          fillTo(14);
+          await open();
+          if (await card.locator('[data-testid="organise-card"]').count()) throw new Error('Sort into groups is offered with 14 things under Work');
+          await page.locator('[data-testid="sheet-close"]').click();
+          fillTo(15);
+          await open();
+          await see('[data-testid="node-card"] [data-testid="organise"]', 'Sort into groups with 15 things under Work');
+          const text = await card.locator('[data-testid="organise-card"]').innerText();
+          if (!text.includes('15 things sit straight under Work')) throw new Error(`the card says: ${text}`);
+          await card.locator('[data-testid="organise-card"]').scrollIntoViewIfNeeded();
+          await shot('sort-into-groups-card');
+          await page.locator('[data-testid="sheet-close"]').click();
+        } finally {
+          G.nodes.length = nodes;
+          G.links.length = links;
+        }
+      });
+
       await step('palette-simple', async () => {
         const palette = '[data-testid="palette"]';
         const gone = async (what: string) => {

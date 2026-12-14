@@ -67,7 +67,7 @@ Every node has a switch, "AI can see this". Turn it off and the node is hidden f
 
 ## Groups (sub-categories)
 
-An area can hold groups, nodes of kind `group`, and a group holds related nodes (each linked to it with PART_OF). On an area or group with six or more nodes filed straight under it, the node card offers **Sort into groups**: Claude suggests groups, sometimes using an existing node such as a project as the group, and the result waits in the Inbox as a checklist. Accepting it adds the groups and moves each ticked node from the area into its group, as one change that History can undo. Ingest and talk then file new nodes into the most specific group that fits ("Work › Clients"). Code: `server/ai/organise.ts`.
+An area can hold groups, nodes of kind `group`, and a group holds related nodes (each linked to it with PART_OF). On an area or group with 15 or more nodes filed straight under it, the node card offers **Sort into groups**: Claude suggests groups, sometimes using an existing node such as a project as the group, and the result waits in the Inbox as a checklist. Accepting it adds the groups and moves each ticked node from the area into its group, as one change that History can undo. Ingest and talk then file new nodes into the most specific group that fits ("Work › Clients"). Code: `server/ai/organise.ts`.
 
 Each node kind has its own line icon (`web/src/KindIcon.tsx`); a new kind gets a plain dot until a path is added there.
 

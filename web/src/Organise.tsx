@@ -8,10 +8,9 @@ import { KindIcon } from './KindIcon.tsx';
 import { getState, notify } from './store.ts';
 import { goTab } from './simple/nav.ts';
 
-/** Matches MIN_TO_ORGANISE on the server. */
-const MIN = 6;
-/** Below this the card stays quiet: a plain link instead of a call to action. */
-const CROWDED = 15;
+/** The card stays out of the way until this many sit straight under the node. The server itself
+ *  accepts fewer (MIN_TO_ORGANISE). */
+const SHOW_FROM = 15;
 
 export function directMembers(d: NodeDetail): number {
   return d.links.filter((l) => l.direction === 'in' && l.type === 'PART_OF' && l.other.kind !== 'area' && l.other.kind !== 'group').length;
@@ -23,7 +22,7 @@ export function OrganiseCard({ detail }: { detail: NodeDetail }) {
   const n = detail.node;
   if (n.kind !== 'area' && n.kind !== 'group') return null;
   const count = directMembers(detail);
-  if (count < MIN) return null;
+  if (count < SHOW_FROM) return null;
   const groups = detail.links.filter((l) => l.direction === 'in' && l.type === 'PART_OF' && l.other.kind === 'group').length;
 
   const start = async () => {
@@ -42,7 +41,7 @@ export function OrganiseCard({ detail }: { detail: NodeDetail }) {
   };
 
   return (
-    <section className={`organise-card${count >= CROWDED ? ' crowded' : ''}`} data-testid="organise-card">
+    <section className="organise-card" data-testid="organise-card">
       <span className="oc-icon" aria-hidden="true">
         <KindIcon kind="group" size={20} />
       </span>

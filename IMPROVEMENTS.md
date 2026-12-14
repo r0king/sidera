@@ -17,7 +17,7 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - [x] Export one area (or the whole graph) as Markdown or JSON from the node card
 - [x] Weekly "what moved" summary in the digest: nodes added, tasks closed, links made, per area
 - [x] Due dates on tasks, shown on the timeline, with a "due soon" card
-- [ ] Hide "Sort into groups" until an area or group has 15+ direct nodes (less noise)
+- [x] Hide "Sort into groups" until an area or group has 15+ direct nodes (less noise)
 - [ ] Undo toast after accepting a proposal ("Added 12 things. Undo")
 - [ ] Offline-friendly Add: if the server is unreachable, keep the text on the phone and send it when it is back
 - [ ] Make the UI smoke test steady: `ingest-to-review` sometimes misses the short "Reading" card (the mock moves on after 3 polls), which also fails `accept-and-undo-in-feed`; `3d-click-node` fails now and then too
@@ -40,3 +40,4 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - 2026-12-13: Export. Area and group cards have Export this area / group, and More (Full: Settings) has Export everything, as a Markdown document or JSON, with an option to leave out private things (`GET /api/export`, `server/export.ts`).
 - 2026-12-13: What moved. The Digest lists, area by area, the nodes added, tasks and issues marked done, and links made that week, in place of the flat "What changed" list; the written summary is given the same facts without private things (`server/storage/moved.ts`, `GET /api/digest`).
 - 2026-12-13: Due dates. A task or issue can have a due date, set on its card or panel, or suggested by Claude in the usual checklist. The Inbox has a Due soon card (overdue and next 7 days; Done, +1 week, Drop) and the Timeline starts with everything still to do by date (`GET /api/due`, `server/due.ts`). Dated things no longer show under Gone quiet.
+- 2026-12-14: Less noise on area and group cards. "Sort into groups" now appears only when 15 or more things sit straight under the area or group (it was 6 or more).
