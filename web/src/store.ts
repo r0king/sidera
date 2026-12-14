@@ -138,6 +138,8 @@ export interface Toast {
   tone: 'info' | 'error' | 'ok';
   text: string;
   action?: { label: string; run: () => void };
+  /** Change this toast offers to undo, so it can be dismissed if undone elsewhere. */
+  changeId?: string;
 }
 
 /** Space on each side of the map that floating panels cover, in CSS pixels. */
@@ -302,14 +304,37 @@ export function setUiMode(mode: UiMode) {
 }
 
 let toastId = 1;
-export function notify(tone: Toast['tone'], text: string, action?: Toast['action']) {
+const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+function clearToastTimer(id: number) {
+  const t = toastTimers.get(id);
+  if (t !== undefined) {
+    clearTimeout(t);
+    toastTimers.delete(id);
+  }
+}
+
+export function notify(tone: Toast['tone'], text: string, action?: Toast['action'], opts?: { changeId?: string }) {
   const id = toastId++;
-  setState({ toasts: [...state.toasts, { id, tone, text, action }] });
-  setTimeout(() => dismissToast(id), tone === 'error' ? 9000 : 5000);
+  setState({ toasts: [...state.toasts, { id, tone, text, action, changeId: opts?.changeId }] });
+  toastTimers.set(id, setTimeout(() => dismissToast(id), tone === 'error' ? 9000 : 5000));
 }
 
 export function dismissToast(id: number) {
+  clearToastTimer(id);
   setState({ toasts: state.toasts.filter((t) => t.id !== id) });
+}
+
+export function dismissToastsForChange(changeId: string) {
+  let hit = false;
+  for (const t of state.toasts) {
+    if (t.changeId === changeId) {
+      clearToastTimer(t.id);
+      hit = true;
+    }
+  }
+  if (!hit) return;
+  setState({ toasts: state.toasts.filter((t) => t.changeId !== changeId) });
 }
 
 // ------------------------------------------------------------------ colour

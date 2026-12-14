@@ -1,7 +1,8 @@
 // Things the page does: load parts of the graph, make changes, undo, show paths, decide on proposals.
 import type { ApplyResult, Change, Op, Proposal, Subgraph } from '../../shared/types.ts';
 import { api, errorMessage, isCode } from './api.ts';
-import { getState, graph, notify, setAreaOrder, setState, setUiMode, type ViewId } from './store.ts';
+import { acceptToastText } from './proposalText.ts';
+import { dismissToastsForChange, getState, graph, notify, setAreaOrder, setState, setUiMode, type ViewId } from './store.ts';
 
 /** How many nodes a neighbourhood loads at first. "Show more" adds MORE_STEP at a time. */
 export const NEIGHBOUR_LIMIT = 40;
@@ -221,6 +222,7 @@ export async function undoLast(): Promise<Change | null> {
 }
 
 function markUndone(changeId: string) {
+  dismissToastsForChange(changeId);
   const writes = getState().writes;
   const next = { ...writes };
   let hit = false;
@@ -252,6 +254,20 @@ export async function acceptProposal(p: Proposal, itemIds: string[], edits?: Rec
   const ids = new Set(itemIds);
   const ops = p.items.filter((i) => ids.has(i.id)).map((i) => edits?.[i.id] ?? i.op);
   setState({ writes: { ...getState().writes, [p.id]: { change: r.result.change, undone: false } } });
+  const changeId = r.result.change.id;
+  notify(
+    'ok',
+    acceptToastText(r.result.change.counts, p.kind, ops),
+    {
+      label: 'Undo',
+      run: () => {
+        void undoChange(changeId).catch((e) =>
+          notify('error', isCode(e, 'conflict') ? conflictText() : `Could not undo. ${errorMessage(e)}`),
+        );
+      },
+    },
+    { changeId },
+  );
   void afterApply(ops, r.result);
   void proposalChanged();
   return r;

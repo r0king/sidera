@@ -762,6 +762,8 @@ html[data-kb="open"] .tabbar { display: none; }
   .activity li .when { display: none; }
   .activity .sum { white-space: normal; }
   .toasts { width: calc(100% - 24px); }
+  .toast .linklike, .toast .icon-btn.small { min-height: 44px; padding: 0 6px; }
+  .toast .icon-btn.small { min-width: 44px; }
 }
 
 /* wide screens: a rail on the left, a centred column */

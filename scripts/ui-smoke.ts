@@ -1029,11 +1029,17 @@ async function main() {
         await page.locator('[data-card="review"][data-pid="p_run"]').getByRole('button', { name: 'Accept all' }).click();
         await see('[data-card="done"][data-pid="p_run"] [data-testid="done-text"]', 'what was written, in the feed');
         await see('[data-card="done"][data-pid="p_run"] [data-testid="undo-card"]', 'an Undo button on the card');
+        const acceptToast = page.locator('.toast', { hasText: 'Added 5 things.' });
+        await acceptToast.waitFor({ state: 'visible', timeout: 5000 });
+        await acceptToast.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 5000 });
         await page.waitForTimeout(700);
         await shot('simple-accepted');
         await page.locator('[data-card="done"][data-pid="p_run"] [data-testid="undo-card"]').click();
         await page.waitForFunction("(document.querySelector('[data-card=\"done\"][data-pid=\"p_run\"]')?.textContent ?? '').includes('Undone')", undefined, { timeout: 6000 }).catch(() => {
           throw new Error('the card did not show Undone after Undo');
+        });
+        await acceptToast.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {
+          throw new Error('the accept Undo toast stayed visible after undoing on the card');
         });
       });
 
@@ -1675,6 +1681,10 @@ async function main() {
         await page.getByRole('button', { name: /Accept selected/ }).click();
         await see('.state.ok', 'the written result');
         await see('.state.ok button', 'an Undo button');
+        const acceptToast = page.locator('.toast', { hasText: 'Added 5 things.' });
+        await acceptToast.waitFor({ state: 'visible', timeout: 5000 });
+        await acceptToast.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 5000 });
+        await acceptToast.getByRole('button', { name: 'Dismiss' }).click();
         await page.waitForTimeout(800);
       });
       await step('ask', async () => {
@@ -1974,6 +1984,12 @@ async function main() {
           throw new Error('Accept all did not turn the checklist into a written line');
         });
         if (!state.accepted.has('p_talk')) throw new Error('the proposal was not accepted on the server');
+        const acceptToast = pg.locator('.toast', { hasText: 'Added 5 things.' });
+        await acceptToast.waitFor({ state: 'visible', timeout: 5000 });
+        await acceptToast.getByRole('button', { name: 'Undo' }).click();
+        await pg.waitForFunction(`(document.querySelectorAll('[data-testid="applied"]')[${before}]?.textContent ?? '').includes('Undone')`, undefined, { timeout: 6000 }).catch(() => {
+          throw new Error('the written line did not show Undone after Undo from the toast');
+        });
       });
 
       await pstep('talk-ask-switch', async () => {
