@@ -1,8 +1,9 @@
 // The "+" sheet: paste text or pick a file (PDF, Word, text, Markdown) and send it to be read. A short line goes to quick capture.
 import { useEffect, useRef, useState } from 'react';
-import { api, errorMessage, isCode } from '../api.ts';
+import { api, errorMessage, isCode, markOffline } from '../api.ts';
 import { goView, proposalChanged } from '../actions.ts';
 import { FILE_ACCEPT, FILE_KINDS, readPickedFile } from '../files.ts';
+import { enqueueAdd } from '../outbox.ts';
 import { notify, useApp } from '../store.ts';
 import { useAsync } from '../ui.tsx';
 import { goTab } from './nav.ts';
@@ -16,6 +17,7 @@ function isShortLine(text: string): boolean {
 
 export function IngestSheet({ onClose, initialText = '', focusText = false }: { onClose: () => void; initialText?: string; focusText?: boolean }) {
   const settingsVersion = useApp((s) => s.settingsVersion);
+  const offline = useApp((s) => s.offline);
   const settings = useAsync(() => api.aiSettings(), [settingsVersion]);
   const [text, setText] = useState(initialText);
   const [file, setFile] = useState<string | null>(null);
@@ -45,20 +47,46 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
       ? 'This one line goes to quick capture. It usually becomes one log entry, and you review it first.'
       : 'This text is read in full, and the AI proposes nodes, links and log entries. You review them first.';
 
+  const saveOffline = (itemRoute: 'capture' | 'ingest', itemText: string, title?: string, filename?: string | null) => {
+    try {
+      enqueueAdd({ route: itemRoute, text: itemText, title, filename });
+      markOffline();
+      notify('info', "Can't reach Sidera. Saved on this device and will send when it's back.", {
+        label: 'Open Inbox',
+        run: () => goTab('inbox'),
+      });
+      onClose();
+    } catch (qErr) {
+      setErr(errorMessage(qErr));
+      setBusy(false);
+    }
+  };
+
   const add = async () => {
     if (!trimmed || busy) return;
+    const itemText = route === 'capture' ? trimmed : text;
+    const title = route === 'ingest' && file ? file.replace(/\.[^.]+$/, '') : undefined;
+    const filename = route === 'ingest' ? file : null;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      saveOffline(route, itemText, title, filename);
+      return;
+    }
     setBusy(true);
     setErr(null);
     try {
-      if (route === 'capture') await api.capture(trimmed);
+      if (route === 'capture') await api.capture(itemText);
       else {
-        const r = await api.ingest({ text, title: file ? file.replace(/\.[^.]+$/, '') : undefined, filename: file });
+        const r = await api.ingest({ text: itemText, title, filename });
         if (r.duplicate) notify('info', 'You have read this text before. The AI will only propose what is new.');
       }
       await proposalChanged();
       notify('ok', 'Sent. Sidera is reading it now.', { label: 'Open Inbox', run: () => goTab('inbox') });
       onClose();
     } catch (e) {
+      if (isCode(e, 'network')) {
+        saveOffline(route, itemText, title, filename);
+        return;
+      }
       if (isCode(e, 'no_provider')) setNoProvider(true);
       else setErr(errorMessage(e));
       setBusy(false);
@@ -127,6 +155,11 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
         <p className="hint muted small-text" data-testid="composer-hint" data-route={trimmed ? route : 'none'}>
           {hint}
         </p>
+        {offline && (
+          <div className="state warn" role="status" data-testid="ingest-offline">
+            <span>Sidera can't be reached right now. Your text will be saved on this device and sent when it's back.</span>
+          </div>
+        )}
         {(noProvider || missing) && (
           <div className="state warn" role="status" data-testid="no-provider">
             <span>No AI provider is chosen for this yet.</span>
@@ -148,7 +181,7 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
           </div>
         )}
         <button type="button" className="btn primary wide" data-testid="btn-add" disabled={!trimmed || busy || missing} onClick={() => void add()}>
-          {busy ? 'Sending…' : 'Add to my graph'}
+          {busy ? 'Sending…' : offline ? 'Save to send later' : 'Add to my graph'}
         </button>
       </div>
     </Sheet>

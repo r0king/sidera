@@ -101,6 +101,8 @@ With the page installed as an app on Android, Sidera appears in the Share menu. 
 
 Long-press the Sidera icon on the home screen for shortcuts: **Add** opens the Add sheet empty with the cursor in the box (a short line becomes a quick capture), and **Talk** and **Inbox** open those tabs. Add and Share always open in Simple mode for that visit, even if you normally use Full. A phone only picks up new shortcuts when the app is reinstalled or Chrome refreshes it, which can take a day.
 
+**Offline Add:** if Sidera cannot be reached when you tap Add (or Quick capture), the text is kept on your device and listed in the Inbox under **Waiting to send** (with **Send now** and **Remove**), and sent automatically as soon as the server answers again. Once opened online, the installed app caches its shell and scripts so the Add shortcut also opens offline. Code: `web/src/outboxStore.ts`, `web/src/outbox.ts`, `web/src/simple/OutboxCard.tsx`.
+
 ## Export
 
 An area or group card has **Export this area** (or group); **More** in Simple mode, and Settings in Full, have **Export everything**. Pick **Markdown** (a document with one heading per node: notes, links, log and quotes) or **JSON** (the same as structured data) and Download. A group export holds everything filed under it; a link to something outside the export still names it. **Leave out private things** drops nodes marked private, with their notes, log and links, and any quote that mentions them; other nodes' own notes stay as written, so look through the file before sharing it. Export reads only and changes nothing. It is not a backup: chats, History and the full text of sources are not in it. Code: `server/export.ts`, `GET /api/export?node=<id>&format=markdown|json&private=leave-out`.

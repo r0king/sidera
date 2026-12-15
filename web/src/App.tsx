@@ -7,10 +7,12 @@ import { NodePanel } from './NodePanel.tsx';
 import { SimpleApp } from './simple/SimpleApp.tsx';
 import { SettingsSheet } from './simple/SettingsSheet.tsx';
 import { StarField } from './StarField.tsx';
-import { api, onReachability } from './api.ts';
+import { api, isReachable, onReachability } from './api.ts';
+import { flushOutbox, useOutbox, watchOutbox } from './outbox.ts';
 import { refreshRuns } from './runs.ts';
 import { dismissToast, getState, setState, setUiMode, useApp, type UiMode, type ViewId } from './store.ts';
 import { Toolbar } from './Toolbar.tsx';
+import { plural } from './ui.tsx';
 import { Ask } from './views/Ask.tsx';
 import { Digest } from './views/Digest.tsx';
 import { History } from './views/History.tsx';
@@ -171,13 +173,21 @@ function TopBar() {
 
 function OfflineBanner() {
   const offline = useApp((s) => s.offline);
+  const outbox = useOutbox();
   const [busy, setBusy] = useState(false);
-  useEffect(() => onReachability((ok) => setState({ offline: !ok })), []);
+  useEffect(() => {
+    setState({ offline: !isReachable() });
+    return onReachability((ok) => setState({ offline: !ok }));
+  }, []);
   if (!offline) return null;
+  const queued = outbox.items.length;
   return (
     <div className="offline" role="alert" data-testid="offline">
       <span>
-        <strong>Can't reach Sidera.</strong> Nothing is saved while this shows.
+        <strong>Can't reach Sidera.</strong>{' '}
+        {queued > 0
+          ? `${plural(queued, 'note')} saved on this device to send when it's back.`
+          : "You can still Add text — it will stay on this device until it's back."}
       </span>
       <button
         type="button"
@@ -189,6 +199,7 @@ function OfflineBanner() {
             await api.meta();
             void loadInitial();
             void refreshRuns();
+            void flushOutbox({ manual: true });
           } catch {
             /* the banner stays */
           }
@@ -281,8 +292,12 @@ export function App() {
 
   useEffect(() => {
     void loadInitial();
+    const stopOutbox = watchOutbox();
     const t = setInterval(() => void refreshProposals(), 15000);
-    return () => clearInterval(t);
+    return () => {
+      stopOutbox();
+      clearInterval(t);
+    };
   }, []);
   useEffect(() => {
     document.documentElement.dataset.ui = mode;

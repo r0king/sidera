@@ -69,6 +69,12 @@ export function onReachability(l: (ok: boolean) => void): () => void {
   reachListeners.add(l);
   return () => reachListeners.delete(l);
 }
+export function isReachable(): boolean {
+  return reachable;
+}
+export function markOffline() {
+  setReachable(false);
+}
 
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;

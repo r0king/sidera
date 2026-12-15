@@ -6,9 +6,18 @@ const ASSETS = 'assets-' + VERSION;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL)
-      .then((c) => c.add(new Request('/', { cache: 'reload' })))
+    fetch(new Request('/', { cache: 'reload' }))
+      .then(async (res) => {
+        if (!res.ok) return;
+        const html = await res.clone().text();
+        const shell = await caches.open(SHELL);
+        await shell.put('/', res);
+        const urls = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+        if (urls.length) {
+          const assets = await caches.open(ASSETS);
+          await Promise.all(urls.map((u) => assets.add(u).catch(() => undefined)));
+        }
+      })
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
@@ -38,6 +47,10 @@ self.addEventListener('fetch', (event) => {
           if (res.ok) {
             const copy = res.clone();
             caches.open(SHELL).then((c) => c.put('/', copy));
+            return res;
+          }
+          if (res.status >= 500) {
+            return caches.match('/').then((r) => r || res);
           }
           return res;
         })

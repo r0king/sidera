@@ -1,9 +1,11 @@
 // Inbox: quick capture, paste or pick a file, and the list of past sources.
 import { useEffect, useRef, useState } from 'react';
 import type { Source, SourceSummary } from '../../../shared/types.ts';
-import { api, errorMessage, isCode } from '../api.ts';
+import { api, errorMessage, isCode, markOffline } from '../api.ts';
 import { goView, openReview, refreshPending } from '../actions.ts';
 import { FILE_ACCEPT, readPickedFile } from '../files.ts';
+import { enqueueAdd, flushOutbox, removeQueuedAdd, useOutbox } from '../outbox.ts';
+import { previewText } from '../outboxStore.ts';
 import { notify, setState, useApp } from '../store.ts';
 import { Empty, ErrorBox, Loading, PanelHeader, plural, timeAgo, useAsync } from '../ui.tsx';
 
@@ -20,6 +22,7 @@ function NoProvider() {
 export function Inbox() {
   const settings = useAsync(() => api.aiSettings(), []);
   const sources = useAsync(() => api.sources(), []);
+  const outbox = useOutbox();
   const [capture, setCapture] = useState('');
   const [text, setText] = useState('');
   const [title, setTitle] = useState('');
@@ -39,17 +42,36 @@ export function Inbox() {
     else setErr(errorMessage(e));
   };
 
+  const saveOffline = (itemRoute: 'capture' | 'ingest', itemText: string, itemTitle?: string, itemFile?: string | null) => {
+    try {
+      enqueueAdd({ route: itemRoute, text: itemText, title: itemTitle, filename: itemFile });
+      markOffline();
+      notify('info', "Can't reach Sidera. Saved on this device and will send when it's back.");
+      return true;
+    } catch (qErr) {
+      setErr(errorMessage(qErr));
+      return false;
+    }
+  };
+
   const doCapture = async () => {
-    if (!capture.trim()) return;
+    const trimmed = capture.trim();
+    if (!trimmed) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (saveOffline('capture', trimmed)) setCapture('');
+      return;
+    }
     setBusy('capture');
     setErr(null);
     try {
-      const r = await api.capture(capture.trim());
+      const r = await api.capture(trimmed);
       setCapture('');
       void refreshPending();
       openReview(r.proposalId);
     } catch (e) {
-      fail(e);
+      if (isCode(e, 'network')) {
+        if (saveOffline('capture', trimmed)) setCapture('');
+      } else fail(e);
     } finally {
       setBusy(null);
     }
@@ -57,10 +79,19 @@ export function Inbox() {
 
   const doIngest = async () => {
     if (!text.trim()) return;
+    const itemTitle = title.trim() || undefined;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (saveOffline('ingest', text, itemTitle, filename)) {
+        setText('');
+        setTitle('');
+        setFilename(null);
+      }
+      return;
+    }
     setBusy('ingest');
     setErr(null);
     try {
-      const r = await api.ingest({ text, title: title.trim() || undefined, filename });
+      const r = await api.ingest({ text, title: itemTitle, filename });
       if (r.duplicate) notify('info', 'You have read this text before. The AI will only propose what is new.');
       setText('');
       setTitle('');
@@ -69,7 +100,13 @@ export function Inbox() {
       void refreshPending();
       openReview(r.proposalId);
     } catch (e) {
-      fail(e);
+      if (isCode(e, 'network')) {
+        if (saveOffline('ingest', text, itemTitle, filename)) {
+          setText('');
+          setTitle('');
+          setFilename(null);
+        }
+      } else fail(e);
     } finally {
       setBusy(null);
     }
@@ -97,6 +134,31 @@ export function Inbox() {
       <PanelHeader title="Inbox" />
       {showNoProvider && <NoProvider />}
       {settings.error && <ErrorBox message={`Could not check the AI settings. ${settings.error}`} onRetry={settings.reload} />}
+      {outbox.items.length > 0 && (
+        <div className="outbox-box" data-testid="full-outbox">
+          <div className="row">
+            <span className="lbl">Waiting to send ({outbox.items.length})</span>
+            <span className="grow" />
+            <button type="button" className="btn small" disabled={outbox.flushing} onClick={() => void flushOutbox({ manual: true })}>
+              {outbox.flushing ? 'Sending…' : 'Send now'}
+            </button>
+          </div>
+          <ul className="stale-rows">
+            {outbox.items.map((item) => (
+              <li key={item.id} className="stale-row outbox-row">
+                <div className="outbox-info">
+                  <span className="otd-title">{previewText(item)}</span>
+                  <span className="otd-sub">{timeAgo(item.createdAt)}</span>
+                  {item.error && <span className="error-text">{item.error}</span>}
+                </div>
+                <button type="button" className="btn small quiet" disabled={outbox.sendingId === item.id} onClick={() => removeQueuedAdd(item.id)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <form
         className="stack"

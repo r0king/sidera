@@ -618,6 +618,10 @@ html[data-kb="open"] .tabbar { display: none; }
 .stale-open:hover, .stale-open:active { background: var(--s2); border-color: var(--line); }
 .stale-actions { display: flex; gap: 6px; flex: none; margin-left: auto; }
 .stale-all { align-self: center; min-height: 44px; }
+.outbox-row { align-items: flex-start; }
+.outbox-info { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+.outbox-info .otd-title { overflow-wrap: anywhere; }
+.outbox-box { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid rgba(183, 156, 255, 0.35); background: rgba(183, 156, 255, 0.08); }
 .otd-sub.due-late, .due-words.late, .tl-entry .text.due-late { color: var(--danger); }
 .due-field { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-3) 0; }
 .due-field label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui); color: var(--text-3); }

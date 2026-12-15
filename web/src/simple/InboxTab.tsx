@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CheckinRun } from '../../../shared/types.ts';
 import { refreshProposals } from '../actions.ts';
+import { useOutbox } from '../outbox.ts';
 import { skipRun, useDueRuns } from '../runs.ts';
 import { useApp } from '../store.ts';
 import { timeAgo } from '../ui.tsx';
@@ -9,16 +10,18 @@ import { ActivityCard, DoneCard, EmptyCard, FailedCard, QuestionsCard, ReadingCa
 import { goMore, startRun } from './nav.ts';
 import { DuplicatesCard } from './DuplicatesCard.tsx';
 import { DueSoonCard } from './DueSoonCard.tsx';
+import { OutboxCard } from './OutboxCard.tsx';
 import { StaleCard } from './StaleCard.tsx';
 import { TabHeader } from './parts.tsx';
 
 const DAY = 86400000;
 
-/** How many things wait for the person: due check-ins, questions and reviews. Shown on the tab. */
+/** How many things wait for the person: due check-ins, questions, reviews and unsent notes. Shown on the tab. */
 export function useInboxCount(): number {
   const due = useDueRuns().length;
   const pending = useApp((s) => s.pendingCount);
-  return due + pending;
+  const queued = useOutbox().items.length;
+  return due + pending + queued;
 }
 
 export function InboxTab() {
@@ -26,6 +29,7 @@ export function InboxTab() {
   const writes = useApp((s) => s.writes);
   const meta = useApp((s) => s.meta);
   const due = useDueRuns();
+  const queued = useOutbox().items.length;
   const count = useInboxCount();
 
   const anyRunning = (proposals ?? []).some((p) => p.status === 'running');
@@ -50,12 +54,13 @@ export function InboxTab() {
   const feed = [...groups.questions, ...groups.review, ...groups.reading, ...groups.failed];
 
   const brandNew = !!meta && meta.stats.sources === 0 && meta.stats.entries === 0 && meta.stats.changes <= 1;
-  const nothing = due.length === 0 && feed.length === 0;
+  const nothing = due.length === 0 && feed.length === 0 && queued === 0;
 
   return (
     <section className="tab inbox" data-testid="inbox">
       <TabHeader title="Inbox" sub={count > 0 ? `${count} waiting for you` : 'Nothing waiting'} />
       <div className="tab-scroll feed" data-testid="feed" aria-label="What needs attention">
+        <OutboxCard />
         {due.map((r) => (
           <DueCard key={r.id} run={r} />
         ))}

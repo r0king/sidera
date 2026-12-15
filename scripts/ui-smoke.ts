@@ -348,7 +348,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { offline: false, exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -791,6 +791,10 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
 
 async function installMock(page: Page) {
   await page.route('**/api/**', async (r: Route) => {
+    if (state.offline) {
+      await r.abort('failed');
+      return;
+    }
     const req = r.request();
     const url = new URL(req.url());
     let body: unknown = undefined;
@@ -1854,6 +1858,7 @@ async function main() {
         if (m.type() !== 'error') return;
         // 401 is expected in the sign-in steps: a wrong password and an ended session answer it on purpose
         if (m.text().includes('status of 400') || m.text().includes('status of 401') || m.text().includes('status of 409') || m.text().includes('status of 500')) return;
+        if (state.offline && m.text().includes('net::ERR_')) return;
         failures.push(`phone console.error: ${m.text()}`);
       });
       await installMock(pg);
@@ -2511,6 +2516,46 @@ async function main() {
         await pg.evaluate("localStorage.setItem('sidera.ui', 'simple')");
       });
 
+      // Adding while the server is unreachable saves the text on the phone and sends it automatically when it is back.
+      await pstep('offline-add', async () => {
+        if (!MOCK) return;
+        const beforeCaptures = state.captures;
+        state.offline = true;
+        try {
+          await pg.goto(`${BASE}/?add=1`, { waitUntil: 'load' });
+          await psee('[data-testid="offline"]', 'the offline banner');
+          await psee('[data-testid="ingest-sheet"]', 'the add sheet while offline');
+          await psee('[data-testid="ingest-offline"]', 'the offline notice inside Add');
+          await pg.locator('[data-testid="ingest-input"]').fill('Bought oat milk on the way home');
+          const btnText = await pg.locator('[data-testid="btn-add"]').innerText();
+          if (!btnText.includes('Save to send later')) throw new Error(`button reads "${btnText}"`);
+          await pg.locator('[data-testid="btn-add"]').click();
+          await pg.waitForFunction("!document.querySelector('[data-testid=\"ingest-sheet\"]')", undefined, { timeout: 4000 });
+          await pg.locator('.toast', { hasText: 'Saved on this device' }).waitFor({ state: 'visible', timeout: 4000 });
+          if (state.captures !== beforeCaptures) throw new Error('the request somehow reached the server while offline');
+          const stored = (await pg.evaluate("localStorage.getItem('sidera.outbox.v1')")) as string | null;
+          if (!stored || !stored.includes('Bought oat milk on the way home')) throw new Error(`outbox storage is ${String(stored)}`);
+          await ptab('inbox');
+          await psee('[data-testid="outbox-card"]', 'the Waiting to send card in Inbox');
+          const cardText = await pg.locator('[data-testid="outbox-card"]').innerText();
+          if (!cardText.includes('Bought oat milk on the way home')) throw new Error(`outbox card reads "${cardText}"`);
+          await noSideways('the offline outbox card');
+          await bigEnough('[data-testid="outbox-send"], [data-testid="outbox-remove"]', 'an outbox button');
+          await pshot('inbox-outbox');
+
+          state.offline = false;
+          await pg.locator('[data-testid="offline"] button').click();
+          await pg.waitForFunction("!document.querySelector('[data-testid=\"outbox-card\"]')", undefined, { timeout: 6000 });
+          await pg.waitForFunction("!document.querySelector('[data-testid=\"offline\"]')", undefined, { timeout: 6000 });
+          await pg.locator('.toast', { hasText: 'Sent your saved note' }).waitFor({ state: 'visible', timeout: 5000 });
+          if (state.captures !== beforeCaptures + 1) throw new Error(`expected captures=${beforeCaptures + 1}, got ${state.captures}`);
+          const after = await pg.evaluate("localStorage.getItem('sidera.outbox.v1')");
+          if (after !== null) throw new Error(`outbox was not cleared: ${after}`);
+        } finally {
+          state.offline = false;
+        }
+      });
+
       await pstep('no-overflow-360', async () => {
         await pg.setViewportSize({ width: 360, height: 740 });
         for (const q of ['talk', 'inbox', 'graph', 'more', 'more&view=schedule', 'more&view=digest', 'more&view=timeline', 'more&view=history']) {
@@ -2567,8 +2612,22 @@ async function main() {
         // /api is never intercepted: a request to it must reach the network (the mock) and not be answered from a cache
         const api = (await sp.evaluate(`fetch('/api/meta').then((r) => r.json()).then((j) => !!j.stats)`)) as boolean;
         if (!api) throw new Error('an API request failed with the service worker active');
+        // Offline Add shortcut via service worker: even with the network cut off, /?add=1 opens from cache, saves locally, and sends when back online.
+        const beforeSwCaptures = state.captures;
+        await sctx.setOffline(true);
+        await sp.goto(`${BASE}/?add=1`, { waitUntil: 'load' });
+        await sp.locator('[data-testid="ingest-sheet"]').waitFor({ state: 'visible', timeout: 8000 });
+        await sp.locator('[data-testid="ingest-input"]').fill('Offline shortcut note');
+        await sp.locator('[data-testid="btn-add"]').click();
+        await sp.waitForFunction("!document.querySelector('[data-testid=\"ingest-sheet\"]')", undefined, { timeout: 5000 });
+        const queued = (await sp.evaluate("localStorage.getItem('sidera.outbox.v1')")) as string | null;
+        if (!queued || !queued.includes('Offline shortcut note')) throw new Error(`offline SW shortcut did not save to outbox: ${String(queued)}`);
+        await sctx.setOffline(false);
+        await sp.evaluate("window.dispatchEvent(new Event('online'))");
+        await sp.waitForFunction("!localStorage.getItem('sidera.outbox.v1')", undefined, { timeout: 8000 });
+        if (state.captures !== beforeSwCaptures + 1) throw new Error(`expected capture after coming back online (${beforeSwCaptures + 1}), got ${state.captures}`);
         await sctx.close();
-        notes.push(`service worker ${sw.state} at ${sw.scope}; manifest and ${files.length} icons load`);
+        notes.push(`service worker ${sw.state} at ${sw.scope}; manifest and ${files.length} icons load; offline Add shortcut syncs`);
       });
     }
 

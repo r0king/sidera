@@ -4,6 +4,7 @@
 // foreground, and every 30 minutes while it is open, it asks the server which build is current.
 // If it changed, the app reloads itself, unless something has been typed and not sent: then it
 // offers a Reload button instead, so nothing is lost.
+import { hasOutboxItems } from './outbox.ts';
 import { notify } from './store.ts';
 
 const EVERY = 30 * 60_000;
@@ -15,8 +16,9 @@ function runningBuild(): string | null {
   return s ? new URL(s.src, location.href).pathname : null;
 }
 
-/** True when a text box holds something the person typed and has not sent. */
+/** True when a text box holds something the person typed and has not sent, or the outbox is waiting to send. */
 function unsentText(): boolean {
+  if (hasOutboxItems()) return true;
   return [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input[type="text"], input:not([type])')]
     .some((el) => el.value.trim().length > 0);
 }
