@@ -319,7 +319,7 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); border-radius:
 .proposal-link { font-size: var(--fs-ui); background: var(--warn-soft); border-radius: var(--r-sm); padding: 4px 10px; }
 
 /* timeline, history, digest */
-.day h3 { font-size: var(--fs-ui); color: var(--text-3); margin: var(--sp-2) 0; padding: 2px 0; font-weight: 600; }
+.tl-day h3, .tl-due h3 { font-size: var(--fs-ui); color: var(--text-3); margin: var(--sp-2) 0; padding: 2px 0; font-weight: 600; }
 .tl-entry { width: 100%; text-align: left; background: var(--s2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 0 var(--sp-2); transition: background var(--t-fast), border-color var(--t-fast); }
 .tl-entry:hover { border-color: var(--line-2); background: var(--s3); }
 .tl-entry .t { font-weight: 600; }
@@ -627,7 +627,6 @@ html[data-kb="open"] .tabbar { display: none; }
 .due-field label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui); color: var(--text-3); }
 .due-field input { width: auto; min-height: 44px; }
 .due-field .btn { min-height: 44px; }
-.tl-due h3 { font-size: var(--fs-ui); color: var(--text-3); margin: var(--sp-2) 0; padding: 2px 0; font-weight: 600; }
 .tl-due { margin-bottom: var(--sp-4); }
 .dup-pair { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .dup-pair:last-child { border-bottom: 0; }
@@ -738,8 +737,8 @@ html[data-kb="open"] .tabbar { display: none; }
 .seg.stretch { display: flex; width: 100%; padding: 0; gap: 0; overflow: hidden; }
 .seg.stretch button { flex: 1; min-height: 44px; }
 .days { display: flex; gap: 6px; }
-.day { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid var(--line-2); background: rgba(6, 9, 18, 0.6); color: var(--text-2); font-weight: 650; cursor: pointer; padding: 0; }
-.day.on { background: var(--accent-soft); border-color: rgba(230, 190, 106, 0.6); color: var(--accent-text); }
+.days .day { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid var(--line-2); background: rgba(6, 9, 18, 0.6); color: var(--text-2); font-weight: 650; cursor: pointer; padding: 0; }
+.days .day.on { background: var(--accent-soft); border-color: rgba(230, 190, 106, 0.6); color: var(--accent-text); }
 .s-save { display: flex; align-items: center; gap: 8px; padding: 8px 0 4px; }
 .s-save.sticky { position: sticky; bottom: 0; margin: 4px -16px -28px; padding: 14px 16px 12px; background: linear-gradient(rgba(6, 9, 19, 0), var(--bg) 28%); z-index: 4; }
 .s-status { flex: 1; min-width: 0; font-size: 14px; color: var(--text-3); }

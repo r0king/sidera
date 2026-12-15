@@ -60,7 +60,7 @@ export function Timeline() {
       {due.error && <ErrorBox message={`Could not load due dates. ${due.error}`} onRetry={due.reload} />}
       {q.data && days.length === 0 && <Empty>No log entries yet. Add one from a node, or use quick capture in the Inbox.</Empty>}
       {days.map(([date, entries]) => (
-        <section key={date} className="day">
+        <section key={date} className="tl-day">
           <h3>{dayLabel(date)}</h3>
           <ul className="rows">
             {entries.map((e) => (

@@ -1599,7 +1599,7 @@ async function main() {
         const want: Record<string, string> = {
           review: '.proposal-list, .state.empty',
           ask: '[data-testid="chat"]',
-          timeline: '.day, .state.empty',
+          timeline: '.tl-day, .state.empty',
           history: '.change, .state.empty',
           digest: '.stats',
           settings: '[data-testid="profile"], .privacy',
@@ -1617,6 +1617,12 @@ async function main() {
       if ((await rows.count()) !== 3) throw new Error(`${await rows.count()} due dates on the timeline, expected 3`);
       const first = (await rows.first().innerText()).replace(/\s+/g, ' ');
       if (!first.includes('Emergency fund') || !first.includes('2 days overdue')) throw new Error(`the first due row reads "${first}"`);
+      const dayStyle = (await page.evaluate(
+        '(() => { const el = document.querySelector(".tl-day"); const s = el ? getComputedStyle(el) : null; return s ? { border: s.borderTopWidth, bg: s.backgroundColor, cursor: s.cursor } : null; })()',
+      )) as { border: string; bg: string; cursor: string } | null;
+      if (!dayStyle || dayStyle.border !== '0px' || dayStyle.bg !== 'rgba(0, 0, 0, 0)' || dayStyle.cursor === 'pointer') {
+        throw new Error(`timeline day group looks like a button: ${JSON.stringify(dayStyle)}`);
+      }
       await shot('timeline-due');
     });
 
@@ -2468,7 +2474,7 @@ async function main() {
         await pshot('digest');
         for (const v of ['timeline', 'history']) {
           await pg.goto(`${BASE}/?tab=more&view=${v}`, { waitUntil: 'load' });
-          await psee(`[data-testid="more-${v}"] .day, [data-testid="more-${v}"] .change, [data-testid="more-${v}"] .state.empty`, `${v} content`);
+          await psee(`[data-testid="more-${v}"] .tl-day, [data-testid="more-${v}"] .change, [data-testid="more-${v}"] .state.empty`, `${v} content`);
           await noSideways(v);
         }
         await pshot('history');
