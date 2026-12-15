@@ -348,7 +348,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { offline: false, exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { offline: false, exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, holdReading: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -381,6 +381,10 @@ function getProposal(id: string): Proposal | null {
   if (id === 'p_run') {
     if (state.accepted.has(id)) return proposal(id, 'accepted', { changeId: 'c_new', sourceTitle: 'Pasted text' });
     state.runPolls++;
+    if (state.holdReading && !state.answered) {
+      const done = Math.min(3, Math.max(1, state.runPolls));
+      return proposal(id, 'running', { sourceTitle: 'Pasted text', progress: { step: `Reading piece ${done} of 4`, done, total: 4 }, usage: null });
+    }
     if (state.runPolls <= 3) return proposal(id, 'running', { sourceTitle: 'Pasted text', progress: { step: `Reading piece ${state.runPolls} of 4`, done: state.runPolls, total: 4 }, usage: null });
     if (state.askQuestions && !state.answered) return proposal(id, 'questions', { questions: QUESTIONS, sourceTitle: 'Pasted text', usage: null });
     return proposal(id, 'ready', { items: readyItems(), sourceTitle: 'Pasted text' });
@@ -1011,13 +1015,21 @@ async function main() {
       });
 
       await step('ingest-to-review', async () => {
-        await page.locator('[data-testid="open-ingest"]').click();
-        await page.locator('[data-testid="ingest-input"]').fill('Tomorrow is the demo [ask me].\nStage fear is fear of no spec, not of audiences.\nThe CEO decides on taste.');
-        await page.locator('[data-testid="btn-add"]').click();
-        await tabTo('inbox');
-        await see('[data-card="reading"][data-pid="p_run"]', 'a Reading card with progress', 6000);
-        await see('[data-card="reading"][data-pid="p_run"] progress', 'the reading progress bar', 6000);
-        await shot('simple-reading');
+        // Hold the mock in "Reading" until the feed card and progress bar are captured, then let polling advance.
+        state.holdReading = true;
+        try {
+          await page.locator('[data-testid="open-ingest"]').click();
+          await page.locator('[data-testid="ingest-input"]').fill('Tomorrow is the demo [ask me].\nStage fear is fear of no spec, not of audiences.\nThe CEO decides on taste.');
+          await page.locator('[data-testid="btn-add"]').click();
+          await page.waitForFunction("!document.querySelector('[data-testid=\"ingest-sheet\"]')", undefined, { timeout: 5000 });
+          await tabTo('inbox');
+          await see('[data-card="reading"][data-pid="p_run"]', 'a Reading card with progress', 6000);
+          await see('[data-card="reading"][data-pid="p_run"] progress', 'the reading progress bar', 6000);
+          await shot('simple-reading');
+        } finally {
+          state.runPolls = 3;
+          state.holdReading = false;
+        }
         await see('[data-card="questions"][data-pid="p_run"] textarea', 'the questions arriving in the feed', 12000);
         await page.locator('[data-card="questions"][data-pid="p_run"] textarea').first().fill('Thursday');
         await shot('simple-questions');
@@ -1462,15 +1474,19 @@ async function main() {
 
     // The node the 3D steps click: an area is always there.
     let clickNode = { id: 'n_a0000000', title: 'Health' };
+    let clickCandidates = AREA_TITLES.map((title, i) => ({ id: hex('n', i), title }));
     let searchWord = 'Fail';
     if (!MOCK) {
       const res = await fetch(`${BASE}/api/overview?limit=20`);
       const sub = (await res.json()) as Subgraph;
       // the best-connected area, so the selection steps show a real neighbourhood (a hub on big graphs)
-      const pick = [...sub.nodes].filter((n) => n.kind === 'area').sort((x, y) => y.degree - x.degree)[0] ?? sub.nodes[0];
+      const areas = [...sub.nodes].filter((n) => n.kind === 'area').sort((x, y) => y.degree - x.degree);
+      const picks = areas.length ? areas : [...sub.nodes].sort((x, y) => y.degree - x.degree).slice(0, 6);
+      const pick = picks[0];
       if (pick) {
         searchWord = pick.title.split(/\s+/)[0];
         clickNode = { id: pick.id, title: pick.title };
+        clickCandidates = picks.map((n) => ({ id: n.id, title: n.title }));
       } else notes.push('the server has an empty graph; node steps skipped');
     }
 
@@ -1495,16 +1511,66 @@ async function main() {
     await step('3d-click-node', async () => {
       if (SKIP_3D) return;
       await page.locator('[data-testid="3d-layers"]').click();
-      await page.waitForTimeout(3800);
-      const pos = await page.evaluate(`window.__sidera && window.__sidera.project(${JSON.stringify(clickNode.id)})`) as { x: number; y: number } | null;
-      if (!pos) throw new Error('the 3D scene cannot place the node on screen');
-      await page.mouse.move(pos.x, pos.y);
-      await page.waitForTimeout(500);
+      // Let the reheated 3D layout (4.5s cooldown) and its onEngineStop camera framing (1.1s) finish.
+      await page.waitForTimeout(5700);
+      await page.keyboard.press('Shift');
+      const project = (id: string) => page.evaluate(`window.__sidera && window.__sidera.project(${JSON.stringify(id)})`) as Promise<{ x: number; y: number } | null>;
+      const waitSettled = async (id: string) => {
+        let prev = await project(id);
+        for (let i = 0; i < 12; i++) {
+          await page.waitForTimeout(200);
+          const cur = await project(id);
+          if (prev && cur && Math.hypot(cur.x - prev.x, cur.y - prev.y) < 1.5) return cur;
+          prev = cur;
+        }
+        return prev;
+      };
+      const mapBox = await page.locator('[data-testid="map"]').boundingBox();
+      const toolsBox = await page.locator('[data-testid="scene3d-tools"]').boundingBox();
+      const clearPoint = (p: { x: number; y: number } | null) => {
+        if (!p || !mapBox) return false;
+        if (p.x < mapBox.x + 12 || p.x > mapBox.x + mapBox.width - 12 || p.y < mapBox.y + 12 || p.y > mapBox.y + mapBox.height - 12) return false;
+        if (toolsBox && p.x >= toolsBox.x - 6 && p.x <= toolsBox.x + toolsBox.width + 6 && p.y >= toolsBox.y - 6 && p.y <= toolsBox.y + toolsBox.height + 6) return false;
+        return true;
+      };
+
+      let chosen: { id: string; title: string; pos: { x: number; y: number }; exact: boolean } | null = null;
+      for (const cand of clickCandidates) {
+        const pos = await waitSettled(cand.id);
+        if (!clearPoint(pos)) continue;
+        await page.mouse.move(pos!.x, pos!.y);
+        const hovered = await page.waitForFunction(
+          `document.querySelector('[data-testid="hover-card"] strong')?.textContent === ${JSON.stringify(cand.title)}`,
+          undefined,
+          { timeout: 1400 },
+        ).then(() => true, () => false);
+        if (hovered) {
+          chosen = { ...cand, pos: pos!, exact: true };
+          break;
+        }
+      }
+      if (!chosen) {
+        const pos = await waitSettled(clickNode.id);
+        if (!pos) throw new Error('the 3D scene cannot place the node on screen');
+        await page.mouse.move(pos.x, pos.y);
+        await see('[data-testid="hover-card"] strong', 'the 3D hover card', 2000);
+        const title = (await page.locator('[data-testid="hover-card"] strong').innerText()).trim();
+        chosen = { id: clickNode.id, title, pos, exact: false };
+      }
       await shot('3d-hover-card');
-      await page.mouse.click(pos.x, pos.y);
+      let clickAt = chosen.pos;
+      if (!(await page.locator('[data-testid="hover-card"]').isVisible()) && chosen.exact) {
+        const fresh = await project(chosen.id);
+        if (fresh) {
+          clickAt = fresh;
+          await page.mouse.move(clickAt.x, clickAt.y);
+          await page.waitForTimeout(200);
+        }
+      }
+      await page.mouse.click(clickAt.x, clickAt.y);
       await see('[data-testid="node-panel"] .title-input', 'the node panel after clicking a node in 3D', 6000);
       const v = await page.locator('[data-testid="node-panel"] .title-input').inputValue();
-      if (v !== clickNode.title) throw new Error(`clicking in 3D opened "${v}", expected "${clickNode.title}"`);
+      if (v !== chosen.title) throw new Error(`clicking in 3D opened "${v}", expected "${chosen.title}"`);
       await page.waitForTimeout(3000); // let the camera fly in
     });
     await step('back-to-2d', async () => {

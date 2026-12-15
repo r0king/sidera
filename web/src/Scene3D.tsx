@@ -573,6 +573,7 @@ export default function Scene3D(p: SceneProps) {
     let stopped = false;
     let sky: THREE.Group | null = null;
     let scene: THREE.Scene | null = null;
+    const frameTimers: ReturnType<typeof setTimeout>[] = [];
     const tmp = new THREE.Vector3();
     const v = new THREE.Vector3();
     const t0 = performance.now();
@@ -618,9 +619,9 @@ export default function Scene3D(p: SceneProps) {
       g.cameraPosition({ x: centre.x + dirRef.current.x * d * 3.4, y: centre.y + dirRef.current.y * d * 3.4, z: centre.z + dirRef.current.z * d * 3.4 }, centre, 0);
       // The layout keeps spreading for a few seconds, so frame it again as it grows, until someone touches it.
       for (const [at, ms] of [[500, 2600], [3000, 1600], [6500, 1600], [11000, 1600]] as const) {
-        setTimeout(() => {
-          if (!stopped && !live.current.selectedId && live.current.pathSet.size === 0 && !interacted.current) frameAll(ms);
-        }, at);
+        frameTimers.push(setTimeout(() => {
+          if (!stopped && !live.current.selectedId && live.current.pathSet.size === 0 && !interacted.current && !live.current.hoverId) frameAll(ms);
+        }, at));
       }
       applyViewOffset();
       loop();
@@ -722,9 +723,9 @@ export default function Scene3D(p: SceneProps) {
       if (now - lastChoose > 220) {
         lastChoose = now;
         chooseLabels();
-        // idle: a very slow orbit when nothing is selected and nobody is touching the scene
+        // idle: a very slow orbit when nothing is selected or hovered and nobody is touching the scene
         const ctl = g.controls();
-        if (ctl) ctl.autoRotate = s.orbit && !reduced && !s.selectedId && s.pathSet.size === 0 && now - lastInput.current > 5000 && !interacted.current;
+        if (ctl) ctl.autoRotate = s.orbit && !reduced && !s.selectedId && s.pathSet.size === 0 && !s.hoverId && now - lastInput.current > 5000 && !interacted.current;
       }
       // labels keep a constant size on screen
       const k = (2 * Math.tan((FOV * Math.PI) / 360)) / s.height;
@@ -767,6 +768,7 @@ export default function Scene3D(p: SceneProps) {
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      frameTimers.forEach(clearTimeout);
       if (scene && sky) {
         scene.remove(sky);
         sky.traverse((o) => {
@@ -886,14 +888,20 @@ export default function Scene3D(p: SceneProps) {
       scene.add(grp);
       planes.current = grp;
       g.d3ReheatSimulation();
-      setTimeout(() => frameAll(1400), 1800);
+      const t = setTimeout(() => {
+        if (!live.current.selectedId && live.current.pathSet.size === 0 && !live.current.hoverId) frameAll(1400);
+      }, 1800);
+      return () => clearTimeout(t);
     } else {
       g.d3Force('layer', null);
       if (planes.current) {
         scene.remove(planes.current);
         planes.current = null;
         g.d3ReheatSimulation();
-        setTimeout(() => frameAll(1200), 1800);
+        const t = setTimeout(() => {
+          if (!live.current.selectedId && live.current.pathSet.size === 0 && !live.current.hoverId) frameAll(1200);
+        }, 1800);
+        return () => clearTimeout(t);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -998,10 +1006,16 @@ export default function Scene3D(p: SceneProps) {
   }, []);
 
   const onHover = useCallback((n: object | null) => {
-    setHover(n ? { id: (n as GNode).id } : null);
+    const id = n ? (n as GNode).id : null;
+    live.current.hoverId = id;
+    if (id) {
+      const c = fg.current?.controls?.();
+      if (c) c.autoRotate = false;
+    }
+    setHover(id ? { id } : null);
   }, []);
   const onEngineStop = useCallback(() => {
-    if (!live.current.selectedId && live.current.pathSet.size === 0 && !interacted.current) frameAll(1100);
+    if (!live.current.selectedId && live.current.pathSet.size === 0 && !interacted.current && !live.current.hoverId) frameAll(1100);
   }, [frameAll]);
   const onNodeClick = useCallback((n: object) => {
     lastNodeClick.current = performance.now();
