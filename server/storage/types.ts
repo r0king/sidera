@@ -1,7 +1,7 @@
 // The storage plug point. This interface is the only way the rest of the server touches the database.
 // The Grafeo implementation lives in ./grafeo.ts; another engine means another file implementing this.
 import type {
-  ApplyResult, Change, ChangeRequest, Digest, GraphNode, Meta, NodeDetail, PathResult,
+  Actor, ApplyResult, Change, ChangeRequest, Digest, GraphNode, Meta, NodeDetail, PathResult,
   SearchHit, Series, Source, SourceSummary, Status, Subgraph, TimelineEntry,
 } from '../../shared/types.ts';
 
@@ -38,7 +38,7 @@ export interface Storage {
   /** Shortest chain of user links. By default it does not pass through area nodes, since "both are in Work" explains nothing. */
   findPath(fromId: string, toId: string, opts?: { maxHops?: number; throughAreas?: boolean }): Promise<PathResult | null>;
   /** Log entries, newest first. */
-  timeline(filter?: { from?: string; to?: string; nodeId?: string; limit?: number }): Promise<TimelineEntry[]>;
+  timeline(filter?: { from?: string; to?: string; nodeId?: string; areaId?: string; kind?: string; limit?: number; offset?: number }): Promise<TimelineEntry[]>;
   /** What the map loads first: every area plus the most connected nodes, and the links among them. */
   overview(opts?: { limit?: number }): Promise<Subgraph>;
   meta(): Promise<Meta>;
@@ -79,7 +79,7 @@ export interface Storage {
   applyChange(request: ChangeRequest): Promise<ApplyResult>;
   /** Reverses a whole change. Throws StorageError('conflict') if later edits make that impossible. */
   undo(changeId: string): Promise<Change>;
-  listChanges(opts?: { limit?: number; offset?: number }): Promise<Change[]>;
+  listChanges(opts?: { actor?: Actor; q?: string; limit?: number; offset?: number }): Promise<Change[]>;
 
   // ---- small JSON documents (proposals, chat threads) ---------------------
   // Not part of the graph and not part of history.

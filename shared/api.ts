@@ -2,7 +2,7 @@
 // All bodies are JSON. Failures return ApiError (see types.ts) with a 4xx/5xx status.
 // The server listens on 127.0.0.1 only.
 import type {
-  AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, DueList, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
+  Actor, AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, DueList, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
   Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView, ExportFormat,
 } from './types.ts';
@@ -38,7 +38,7 @@ export interface GraphApi {
   'GET /api/nodes/:id/series': { response: Series[] };
   'GET /api/path': { query: { from: string; to: string }; response: PathResult | null };
   'GET /api/search': { query: { q: string; limit?: number; mode?: 'hybrid' | 'keyword' | 'meaning' }; response: SearchHit[] };
-  'GET /api/timeline': { query: { from?: string; to?: string; nodeId?: string; limit?: number }; response: TimelineEntry[] };
+  'GET /api/timeline': { query: { from?: string; to?: string; nodeId?: string; areaId?: string; kind?: string; limit?: number; offset?: number }; response: TimelineEntry[] };
   /**
    * Log entries and new nodes from the same date 1 to 3 weeks, 1 to 11 months and 1 to 10 years before `date`
    * (default: today on this machine). Only dates with something on them; at most 8 entries and 8 nodes each.
@@ -80,7 +80,7 @@ export interface GraphApi {
 
   /** Every edit the page makes itself goes through here, with actor 'user'. */
   'POST /api/changes': { body: { summary: string; ops: Op[] }; response: ApplyResult };
-  'GET /api/changes': { query: { limit?: number; offset?: number }; response: Change[] };
+  'GET /api/changes': { query: { actor?: Actor; q?: string; limit?: number; offset?: number }; response: Change[] };
   'POST /api/changes/:id/undo': { response: Change };
   /** Undoes the most recent change that is not already undone. 404 when there is none. */
   'POST /api/undo': { response: Change };

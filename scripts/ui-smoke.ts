@@ -574,7 +574,27 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     return { raw: `# Sidera: ${name}\n`, contentType: 'text/markdown', headers: { 'content-disposition': `attachment; filename="sidera-${name}-${dayOffset(0)}.${ext}"` } };
   }
   if (key === 'GET /timeline') {
-    const tl: TimelineEntry[] = [...G.entries].sort((a, b) => b.date.localeCompare(a.date)).map((e) => ({ ...e, nodeTitle: byId(e.nodeId)!.title, nodeKind: byId(e.nodeId)!.kind }));
+    const areaId = query.get('areaId');
+    const kind = query.get('kind')?.trim().toLowerCase();
+    const from = query.get('from');
+    const to = query.get('to');
+    const nodeId = query.get('nodeId');
+    const offset = Math.max(0, Number(query.get('offset') ?? 0) || 0);
+    const limit = Math.max(1, Number(query.get('limit') ?? 100) || 100);
+    const tl: TimelineEntry[] = [...G.entries]
+      .filter((e) => {
+        if (from && e.date < from) return false;
+        if (to && e.date > to) return false;
+        if (nodeId && e.nodeId !== nodeId) return false;
+        const n = byId(e.nodeId);
+        if (!n) return false;
+        if (kind && n.kind !== kind) return false;
+        if (areaId && (areaId === 'none' ? n.areaId !== null : n.areaId !== areaId)) return false;
+        return true;
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+      .slice(offset, offset + limit)
+      .map((e) => ({ ...e, nodeTitle: byId(e.nodeId)!.title, nodeKind: byId(e.nodeId)!.kind }));
     return { body: tl };
   }
   if (key === 'POST /changes') {
@@ -593,7 +613,14 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     const result: ApplyResult = { change: { ...CHANGES[0], id: 'c_x', summary: (body as { summary: string }).summary }, idMap: {}, touched };
     return { body: result };
   }
-  if (key === 'GET /changes') return { body: CHANGES };
+  if (key === 'GET /changes') {
+    const actor = query.get('actor');
+    const q = (query.get('q') ?? '').trim().toLowerCase();
+    const offset = Math.max(0, Number(query.get('offset') ?? 0) || 0);
+    const limit = Math.max(1, Number(query.get('limit') ?? 50) || 50);
+    const list = CHANGES.filter((c) => (!actor || c.actor === actor) && (!q || c.summary.toLowerCase().includes(q)));
+    return { body: list.slice(offset, offset + limit) };
+  }
   if (method === 'POST' && /^\/changes\/[^/]+\/undo$/.test('/' + seg.join('/'))) return { body: { ...CHANGES[0], undone: true } };
   if (key === 'POST /undo') return { body: { ...CHANGES[0], undone: true } };
   if (key === 'GET /sources') return { body: SOURCE_SUMMARIES };
@@ -860,6 +887,7 @@ async function main() {
       if (m.type() !== 'error') return;
       // The mock answers the digest summary with a deliberate 400 (no provider); the browser logs that fetch.
       if (MOCK && (m.text().includes('status of 400') || m.text().includes('status of 401'))) return;
+      if (MOCK && state.offline && m.text().includes('net::ERR_')) return;
       failures.push(`console.error: ${m.text()}`);
     });
     if (MOCK) await installMock(page);
@@ -1624,6 +1652,56 @@ async function main() {
         throw new Error(`timeline day group looks like a button: ${JSON.stringify(dayStyle)}`);
       }
       await shot('timeline-due');
+    });
+
+    await step('timeline-and-history-filters', async () => {
+      if (!MOCK) return;
+      // Timeline: filter by area, kind, and paging with Load more
+      const extraEntries: LogEntry[] = [];
+      const ffId = titleId('Fail-fast loop');
+      for (let i = 0; i < 105; i++) {
+        extraEntries.push({ id: `e_page_${i}`, nodeId: ffId, date: dayOffset(30 + Math.floor(i / 2)), text: `Paged entry ${i}`, value: null, unit: null, createdAt: iso(30 + i * 0.01) });
+      }
+      G.entries.push(...extraEntries);
+      try {
+        await openView('timeline');
+        await page.locator('[data-testid="panel-timeline"] .panel-head button').click();
+        await see('[data-testid="timeline-filters"]', 'timeline filters');
+        await see('[data-testid="timeline-more"]', 'Timeline Load more button when over a page');
+        await page.locator('[data-testid="timeline-more"]').click();
+        await page.waitForFunction("document.querySelectorAll('[data-testid=\"timeline-entry\"]').length > 100", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="timeline-area"]').selectOption(titleId('Work'));
+        await page.waitForFunction("Array.from(document.querySelectorAll('[data-testid=\"timeline-entry\"] .t')).every(el => el.textContent !== 'Fail-fast loop')", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="timeline-dates-btn"]').click();
+        await see('[data-testid="timeline-from"]', 'Timeline From date input');
+        await page.locator('[data-testid="timeline-clear"]').click();
+        await see('[data-testid="timeline-more"]', 'Timeline Load more after clearing filters');
+      } finally {
+        G.entries.splice(G.entries.length - extraEntries.length, extraEntries.length);
+      }
+
+      // History: filter by actor, search text, and Load more
+      const extraChanges: Change[] = [];
+      for (let i = 0; i < 55; i++) {
+        extraChanges.push({ id: `c_page_${i}`, actor: 'user', summary: `Paged edit ${i}`, createdAt: iso(50 + i), undone: false, undoneAt: null, sourceId: null, counts: { nodes: 1, links: 0, entries: 0 } });
+      }
+      CHANGES.push(...extraChanges);
+      try {
+        await openView('history');
+        await see('[data-testid="history-filters"]', 'history filters');
+        await see('[data-testid="history-more"]', 'History Load more button when over a page');
+        await page.locator('[data-testid="history-more"]').click();
+        await page.waitForFunction("document.querySelectorAll('[data-testid=\"history-row\"]').length > 50", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="history-actor-ai"]').click();
+        await page.waitForFunction("Array.from(document.querySelectorAll('[data-testid=\"history-row\"]')).every(el => el.getAttribute('data-actor') === 'ai')", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="history-actor-all"]').click();
+        await page.locator('[data-testid="history-search"]').fill('Fail-fast');
+        await page.waitForFunction("document.querySelectorAll('[data-testid=\"history-row\"]').length === 1", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="history-search"]').fill('');
+        await see('[data-testid="history-more"]', 'History Load more after clearing search');
+      } finally {
+        CHANGES.splice(CHANGES.length - extraChanges.length, extraChanges.length);
+      }
     });
 
     // Select a node by searching for it with the keyboard shortcut.

@@ -2,7 +2,7 @@
 // with no Cypher and no embeddings: search is substring matching, query returns a canned result.
 import { createHash } from 'node:crypto';
 import type {
-  ApplyResult, Audience, Change, ChangeRequest, Citation, Digest, GraphLink, GraphNode, LinkView, LogEntry, Meta, NodeDetail, Op,
+  Actor, ApplyResult, Audience, Change, ChangeRequest, Citation, Digest, GraphLink, GraphNode, LinkView, LogEntry, Meta, NodeDetail, Op,
   PathResult, SearchHit, Series, Source, SourceSummary, Status, Subgraph, TimelineEntry,
 } from '../../../shared/types.ts';
 import { effectiveHidden } from '../../privacy.ts';
@@ -216,11 +216,27 @@ export class FakeStorage implements Storage {
     nodes.unshift(this.withDegree(this.state.nodes.get(fromId)!));
     return { nodes, links };
   }
-  async timeline(filter: { from?: string; to?: string; nodeId?: string; limit?: number } = {}): Promise<TimelineEntry[]> {
+  async timeline(filter: { from?: string; to?: string; nodeId?: string; areaId?: string; kind?: string; limit?: number; offset?: number } = {}): Promise<TimelineEntry[]> {
+    const kind = filter.kind ? filter.kind.trim().toLowerCase() : undefined;
+    const areaId = filter.areaId || undefined;
+    const offset = Math.max(0, filter.offset ?? 0);
+    const limit = filter.limit ?? 50;
     return this.state.entries
-      .filter((e) => (!filter.from || e.date >= filter.from) && (!filter.to || e.date <= filter.to) && (!filter.nodeId || e.nodeId === filter.nodeId))
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
-      .slice(0, filter.limit ?? 50)
+      .filter((e) => {
+        if (filter.from && e.date < filter.from) return false;
+        if (filter.to && e.date > filter.to) return false;
+        if (filter.nodeId && e.nodeId !== filter.nodeId) return false;
+        const n = this.state.nodes.get(e.nodeId);
+        if (!n) return false;
+        if (kind && n.kind !== kind) return false;
+        if (areaId) {
+          const a = this.areaNodeOf(n)?.id ?? null;
+          if (areaId === 'none' ? a !== null : a !== areaId) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+      .slice(offset, offset + limit)
       .map((e) => ({ ...e, nodeTitle: this.state.nodes.get(e.nodeId)?.title ?? '', nodeKind: this.state.nodes.get(e.nodeId)?.kind ?? '' }));
   }
   async overview(): Promise<Subgraph> {
@@ -371,7 +387,15 @@ export class FakeStorage implements Storage {
     change.undoneAt = new Date().toISOString();
     return change;
   }
-  async listChanges(opts: { limit?: number } = {}): Promise<Change[]> { return [...this.changes].reverse().slice(0, opts.limit ?? 50); }
+  async listChanges(opts: { actor?: Actor; q?: string; limit?: number; offset?: number } = {}): Promise<Change[]> {
+    const query = opts.q?.trim().toLowerCase() ?? '';
+    const offset = Math.max(0, opts.offset ?? 0);
+    const limit = opts.limit ?? 50;
+    return [...this.changes]
+      .reverse()
+      .filter((c) => (!opts.actor || c.actor === opts.actor) && (!query || c.summary.toLowerCase().includes(query)))
+      .slice(offset, offset + limit);
+  }
   async changeNodes(changeIds: string[]): Promise<Map<string, string[]>> {
     return new Map(changeIds.flatMap((id) => (this.touchedBy.has(id) ? [[id, this.touchedBy.get(id)!] as const] : [])));
   }

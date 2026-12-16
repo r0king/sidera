@@ -1,5 +1,5 @@
 // Small shared pieces: async loading hook, loading/error/empty states, formatting.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { errorMessage } from './api.ts';
 
 export interface Async<T> {
@@ -39,6 +39,87 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): Async<T> {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
   return { data, error, loading, reload, setData };
+}
+
+export interface Paged<T> {
+  items: T[];
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  hasMore: boolean;
+  loadMore: () => void;
+  reload: () => void;
+  setItems: Dispatch<SetStateAction<T[]>>;
+}
+
+/** Loads pages of `pageSize` items with out-of-order protection and deduplication by id. */
+export function usePaged<T>(
+  fetchPage: (offset: number, limit: number) => Promise<T[]>,
+  pageSize: number,
+  deps: unknown[],
+  idOf: (item: T) => string,
+): Paged<T> {
+  const [items, setItems] = useState<T[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [tick, setTick] = useState(0);
+  const ticket = useRef(0);
+  const fnRef = useRef(fetchPage);
+  fnRef.current = fetchPage;
+  const idRef = useRef(idOf);
+  idRef.current = idOf;
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => {
+    const mine = ++ticket.current;
+    setLoading(true);
+    setLoadingMore(false);
+    fnRef.current(0, pageSize).then(
+      (page) => {
+        if (ticket.current !== mine) return;
+        setItems(page);
+        setHasMore(page.length === pageSize);
+        setError(null);
+        setLoading(false);
+      },
+      (e) => {
+        if (ticket.current !== mine) return;
+        setError(errorMessage(e));
+        setLoading(false);
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, pageSize, tick]);
+
+  const loadMore = useCallback(() => {
+    if (loading || loadingMore || !hasMore) return;
+    const mine = ticket.current;
+    const offset = items.length;
+    setLoadingMore(true);
+    fnRef.current(offset, pageSize).then(
+      (page) => {
+        if (ticket.current !== mine) return;
+        setItems((prev) => {
+          const seen = new Set(prev.map((x) => idRef.current(x)));
+          const added = page.filter((x) => !seen.has(idRef.current(x)));
+          return [...prev, ...added];
+        });
+        setHasMore(page.length === pageSize);
+        setError(null);
+        setLoadingMore(false);
+      },
+      (e) => {
+        if (ticket.current !== mine) return;
+        setError(errorMessage(e));
+        setLoadingMore(false);
+      },
+    );
+  }, [loading, loadingMore, hasMore, items.length, pageSize]);
+
+  return { items, loading, loadingMore, error, hasMore, loadMore, reload, setItems };
 }
 
 export function Loading({ what = 'Loading' }: { what?: string }) {

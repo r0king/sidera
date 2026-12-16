@@ -11,7 +11,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { GrafeoDB } from '@grafeo-db/js';
 import type {
-  ApplyResult, Change, ChangeRequest, Citation, Digest, GraphNode, LinkView, LogEntry, Meta, NodeDetail, PathResult,
+  Actor, ApplyResult, Change, ChangeRequest, Citation, Digest, GraphNode, LinkView, LogEntry, Meta, NodeDetail, PathResult,
   SearchHit, Series, Source, SourceSummary, Status, Subgraph, TimelineEntry,
 } from '../../shared/types.ts';
 import { getSettings, paths } from '../config.ts';
@@ -277,19 +277,71 @@ export class GrafeoStorage implements Storage {
     };
   }
 
-  async timeline(filter: { from?: string; to?: string; nodeId?: string; limit?: number } = {}): Promise<TimelineEntry[]> {
+  async timeline(filter: { from?: string; to?: string; nodeId?: string; areaId?: string; kind?: string; limit?: number; offset?: number } = {}): Promise<TimelineEntry[]> {
+    const limit = clamp(filter.limit ?? 100, 1, 2000);
+    const offset = Math.max(0, filter.offset ?? 0);
+    const kind = filter.kind ? filter.kind.trim().toLowerCase() : undefined;
+    const areaId = filter.areaId || undefined;
     const where: string[] = [];
-    const params: Record<string, unknown> = { limit: clamp(filter.limit ?? 100, 1, 2000) };
+    const params: Record<string, unknown> = {};
     if (filter.from) { params.from = checkDate(filter.from, 'From'); where.push('e.date >= $from'); }
     if (filter.to) { params.to = checkDate(filter.to, 'To'); where.push('e.date <= $to'); }
     let pattern = '(e:Entry)';
     if (filter.nodeId) { params.nodeId = filter.nodeId; pattern = '(e:Entry {nodeId: $nodeId})'; }
-    const r = await rows(
-      this.dbx,
-      `MATCH ${pattern} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} RETURN ${ENTRY_COLS} ORDER BY e.date DESC, e.createdAt DESC LIMIT $limit`,
-      params,
-    );
-    return this.withNodeInfo(r.map(toEntry));
+
+    let allowed: Set<string> | null = null;
+    if (areaId || kind) {
+      allowed = new Set<string>();
+      for (const n of this.root.allNodes()) {
+        if (kind && n.kind !== kind) continue;
+        if (areaId) {
+          const a = this.root.areaOf(n.id);
+          if (areaId === 'none' ? a !== null : a !== areaId) continue;
+        }
+        allowed.add(n.id);
+      }
+      if (filter.nodeId) {
+        if (!allowed.has(filter.nodeId)) return [];
+      } else if (allowed.size === 0) {
+        return [];
+      }
+    }
+
+    if (!allowed || filter.nodeId) {
+      const r = await rows(
+        this.dbx,
+        `MATCH ${pattern} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} RETURN ${ENTRY_COLS} ORDER BY e.date DESC, e.createdAt DESC SKIP $offset LIMIT $limit`,
+        { ...params, offset, limit },
+      );
+      return this.withNodeInfo(r.map(toEntry));
+    }
+
+    if (allowed.size <= 200) {
+      where.push('e.nodeId IN $nodeIds');
+      const r = await rows(
+        this.dbx,
+        `MATCH ${pattern} WHERE ${where.join(' AND ')} RETURN ${ENTRY_COLS} ORDER BY e.date DESC, e.createdAt DESC SKIP $offset LIMIT $limit`,
+        { ...params, nodeIds: [...allowed], offset, limit },
+      );
+      return this.withNodeInfo(r.map(toEntry));
+    }
+
+    const matched: LogEntry[] = [];
+    const take = 500;
+    for (let skip = 0; matched.length < offset + limit; skip += take) {
+      const batch = await rows(
+        this.dbx,
+        `MATCH ${pattern} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} RETURN ${ENTRY_COLS} ORDER BY e.date DESC, e.createdAt DESC SKIP $skip LIMIT $take`,
+        { ...params, skip, take },
+      );
+      for (const row of batch) {
+        const entry = toEntry(row);
+        if (allowed.has(entry.nodeId)) matched.push(entry);
+        if (matched.length >= offset + limit) break;
+      }
+      if (batch.length < take) break;
+    }
+    return this.withNodeInfo(matched.slice(offset, offset + limit));
   }
 
   private withNodeInfo(entries: LogEntry[]): TimelineEntry[] {
@@ -666,11 +718,32 @@ export class GrafeoStorage implements Storage {
     });
   }
 
-  async listChanges(opts: { limit?: number; offset?: number } = {}): Promise<Change[]> {
-    const r = await rows(this.dbx, `MATCH (c:Change) RETURN ${CHANGE_COLS} ORDER BY c.seq DESC SKIP $offset LIMIT $limit`, {
-      offset: Math.max(0, opts.offset ?? 0), limit: clamp(opts.limit ?? 50, 1, 1000),
-    });
-    return r.map(toChange);
+  async listChanges(opts: { actor?: Actor; q?: string; limit?: number; offset?: number } = {}): Promise<Change[]> {
+    const offset = Math.max(0, opts.offset ?? 0);
+    const limit = clamp(opts.limit ?? 50, 1, 1000);
+    const query = opts.q?.trim().toLowerCase() ?? '';
+    const pattern = opts.actor ? '(c:Change {actor: $actor})' : '(c:Change)';
+    const base = opts.actor ? { actor: opts.actor } : {};
+    if (!query) {
+      const r = await rows(this.dbx, `MATCH ${pattern} RETURN ${CHANGE_COLS} ORDER BY c.seq DESC SKIP $offset LIMIT $limit`, {
+        ...base, offset, limit,
+      });
+      return r.map(toChange);
+    }
+    const matched: Change[] = [];
+    const take = 500;
+    for (let skip = 0; matched.length < offset + limit; skip += take) {
+      const batch = await rows(this.dbx, `MATCH ${pattern} RETURN ${CHANGE_COLS} ORDER BY c.seq DESC SKIP $skip LIMIT $take`, {
+        ...base, skip, take,
+      });
+      for (const row of batch) {
+        const change = toChange(row);
+        if (change.summary.toLowerCase().includes(query)) matched.push(change);
+        if (matched.length >= offset + limit) break;
+      }
+      if (batch.length < take) break;
+    }
+    return matched.slice(offset, offset + limit);
   }
 
   private newCtx(tx: Tx): PlanCtx {

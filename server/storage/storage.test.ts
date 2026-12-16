@@ -780,6 +780,57 @@ test('series groups numbers by unit, oldest first; the digest names neglected ar
   });
 });
 
+test('timeline and listChanges filter and page cleanly', async () => {
+  await withStorage(async (box) => {
+    const s = box.storage;
+    const health = await area(s, 'Health');
+    const work = await area(s, 'Work');
+    await apply(s, [
+      { op: 'createNode', tempId: 'tmp:loop', title: 'Fail-fast loop', kind: 'practice' },
+      { op: 'createLink', from: 'tmp:loop', to: health, type: 'PART_OF' },
+      { op: 'addEntry', nodeId: 'tmp:loop', date: '2025-03-10', text: 'fourth' },
+      { op: 'addEntry', nodeId: 'tmp:loop', date: '2025-02-11', text: 'third' },
+      { op: 'addEntry', nodeId: 'tmp:loop', date: '2025-02-10', text: 'second' },
+      { op: 'addEntry', nodeId: 'tmp:loop', date: '2025-01-10', text: 'first' },
+    ], 'User added practice entries');
+    await apply(s, [
+      { op: 'createNode', tempId: 'tmp:wtask', title: 'Ship v1', kind: 'task' },
+      { op: 'createNode', tempId: 'tmp:loose', title: 'Loose thought', kind: 'note' },
+      { op: 'createLink', from: 'tmp:wtask', to: work, type: 'PART_OF' },
+      { op: 'addEntry', nodeId: 'tmp:wtask', date: '2025-03-12', text: 'tagged' },
+      { op: 'addEntry', nodeId: 'tmp:loose', date: '2025-03-11', text: 'unfiled' },
+    ], 'AI added work and loose entries', 'ai');
+
+    assert.deepEqual((await s.timeline({ limit: 2, offset: 2 })).map((e) => e.date), ['2025-03-10', '2025-02-11']);
+    assert.deepEqual((await s.timeline({ areaId: health })).map((e) => e.date), ['2025-03-10', '2025-02-11', '2025-02-10', '2025-01-10']);
+    assert.deepEqual((await s.timeline({ areaId: work })).map((e) => e.nodeTitle), ['Ship v1']);
+    assert.deepEqual((await s.timeline({ areaId: 'none' })).map((e) => e.nodeTitle), ['Loose thought']);
+    assert.deepEqual((await s.timeline({ kind: 'Task' })).map((e) => e.nodeTitle), ['Ship v1']);
+    assert.deepEqual(await s.timeline({ areaId: work, kind: 'practice' }), []);
+    assert.deepEqual((await s.timeline({ areaId: health, limit: 2, offset: 2 })).map((e) => e.date), ['2025-02-10', '2025-01-10']);
+
+    const aiChanges = await s.listChanges({ actor: 'ai' });
+    assert.equal(aiChanges.length, 1);
+    assert.equal(aiChanges[0].summary, 'AI added work and loose entries');
+    assert.equal((await s.listChanges({ q: 'LOOSE' })).length, 1);
+    assert.equal((await s.listChanges({ actor: 'user', q: 'loose' })).length, 0);
+    const page1 = await s.listChanges({ limit: 1, offset: 0 });
+    const page2 = await s.listChanges({ limit: 1, offset: 1 });
+    assert.notEqual(page1[0].id, page2[0].id);
+
+    // Over 200 matching nodes exercises the batched scan path in GrafeoStorage.timeline.
+    const bulkOps: Op[] = [];
+    for (let i = 0; i < 205; i++) {
+      bulkOps.push({ op: 'createNode', tempId: `tmp:b${i}`, title: `Bulk ${i}`, kind: 'habit' });
+      bulkOps.push({ op: 'createLink', from: `tmp:b${i}`, to: health, type: 'PART_OF' });
+    }
+    bulkOps.push({ op: 'addEntry', nodeId: 'tmp:b0', date: '2025-04-01', text: 'bulk one' });
+    bulkOps.push({ op: 'addEntry', nodeId: 'tmp:b1', date: '2025-04-02', text: 'bulk two' });
+    await apply(s, bulkOps, 'Bulk health habits');
+    assert.deepEqual((await s.timeline({ areaId: health, kind: 'habit', limit: 1, offset: 1 })).map((e) => e.text), ['bulk one']);
+  });
+});
+
 test('the digest says what moved per area: new nodes, tasks marked done, links made', async () => {
   await withStorage(async (box) => {
     const s = box.storage;

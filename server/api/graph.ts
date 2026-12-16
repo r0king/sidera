@@ -2,7 +2,7 @@
 // Routes throw StorageError; main.ts turns those into HTTP statuses.
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import type { Change, Op, Status } from '../../shared/types.ts';
+import type { Actor, Change, Op, Status } from '../../shared/types.ts';
 import type { AppContext } from '../context.ts';
 import { onThisDay } from '../onthisday.ts';
 import { dueThings } from '../due.ts';
@@ -61,6 +61,7 @@ function idList(v: unknown): string[] {
 }
 
 const STATUS = ['active', 'paused', 'done', 'rejected'];
+const ACTOR = ['user', 'ai', 'setup'];
 
 export function graphRoutes(ctx: AppContext): Hono {
   const { storage } = ctx;
@@ -109,7 +110,17 @@ export function graphRoutes(ctx: AppContext): Hono {
   });
 
   app.get('/api/timeline', async (c) =>
-    c.json(await storage.timeline({ from: dateParam(c, 'from'), to: dateParam(c, 'to'), nodeId: textParam(c, 'nodeId'), limit: intParam(c, 'limit', 1, 2000) })),
+    c.json(
+      await storage.timeline({
+        from: dateParam(c, 'from'),
+        to: dateParam(c, 'to'),
+        nodeId: textParam(c, 'nodeId'),
+        areaId: textParam(c, 'areaId'),
+        kind: textParam(c, 'kind'),
+        limit: intParam(c, 'limit', 1, 2000),
+        offset: intParam(c, 'offset', 0, 10_000_000),
+      }),
+    ),
   );
 
   // The page sends its own date, so a phone in another time zone sees its own "today".
@@ -160,7 +171,18 @@ export function graphRoutes(ctx: AppContext): Hono {
     return c.json(await storage.applyChange({ actor: 'user', summary: body.summary as string, ops: body.ops as Op[] }));
   });
 
-  app.get('/api/changes', async (c) => c.json(await storage.listChanges({ limit: intParam(c, 'limit', 1, 1000), offset: intParam(c, 'offset', 0, 10_000_000) })));
+  app.get('/api/changes', async (c) => {
+    const actor = textParam(c, 'actor');
+    if (actor !== undefined && !ACTOR.includes(actor)) bad(`"actor" must be one of ${ACTOR.join(', ')}.`);
+    return c.json(
+      await storage.listChanges({
+        actor: actor as Actor | undefined,
+        q: textParam(c, 'q'),
+        limit: intParam(c, 'limit', 1, 1000),
+        offset: intParam(c, 'offset', 0, 10_000_000),
+      }),
+    );
+  });
 
   app.post('/api/changes/:id/undo', async (c) => c.json(await storage.undo(c.req.param('id'))));
 

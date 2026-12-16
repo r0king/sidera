@@ -156,7 +156,8 @@ export const api = {
   unsnooze: (id: string) => request<Res<'DELETE /api/stale/:id/snooze'>>('DELETE', `/api/stale/${enc(id)}/snooze`),
   applyChange: (summary: string, ops: Op[]) =>
     request<Res<'POST /api/changes'>>('POST', '/api/changes', { summary, ops } satisfies Body<'POST /api/changes'>),
-  changes: (limit = 100, offset = 0) => get<'GET /api/changes'>('/api/changes', { limit, offset }),
+  changes: (limitOrQuery: number | Query<'GET /api/changes'> = 100, offset = 0) =>
+    get<'GET /api/changes'>('/api/changes', typeof limitOrQuery === 'number' ? { limit: limitOrQuery, offset } : limitOrQuery),
   undoChange: (id: string) => request<Res<'POST /api/changes/:id/undo'>>('POST', `/api/changes/${enc(id)}/undo`),
   undoLast: () => request<Res<'POST /api/undo'>>('POST', '/api/undo'),
   sources: () => get<'GET /api/sources'>('/api/sources'),

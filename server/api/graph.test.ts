@@ -99,6 +99,8 @@ test('every graph route works through the app', async () => {
     const tl = await get<{ date: string; nodeTitle: string }[]>('/api/timeline?from=2025-03-05&to=2025-03-31');
     assert.deepEqual(tl.map((e) => [e.date, e.nodeTitle]), [['2025-03-08', 'Run a 10k']]);
     assert.equal((await get<unknown[]>(`/api/timeline?nodeId=${g}`)).length, 2);
+    assert.equal((await get<{ date: string }[]>(`/api/timeline?areaId=${health}&kind=goal&limit=1&offset=1`))[0].date, '2025-03-01');
+    assert.equal((await get<unknown[]>('/api/timeline?areaId=none')).length, 0);
 
     const overview = await get<Subgraph>('/api/overview?limit=1');
     assert.equal(overview.nodes.length, 11);
@@ -113,6 +115,10 @@ test('every graph route works through the app', async () => {
     // history and undo
     const changes = await get<Change[]>('/api/changes?limit=10');
     assert.deepEqual(changes.map((c) => [c.actor, c.undone]), [['user', false], ['setup', false]]);
+    assert.equal((await get<Change[]>('/api/changes?actor=user')).length, 1);
+    assert.equal((await get<Change[]>('/api/changes?q=goal')).length, 1);
+    assert.equal((await get<Change[]>('/api/changes?actor=ai&q=goal')).length, 0);
+    assert.equal((await get<Change[]>('/api/changes?limit=1&offset=1'))[0].actor, 'setup');
     const undone = await post<Change>('/api/undo');
     assert.equal(undone.id, made.change.id);
     assert.equal(undone.undone, true);
@@ -165,6 +171,8 @@ test('bad input is refused with a message a person can read', async () => {
     await fail('GET', '/api/path?from=n_a', undefined, 400, /"to" is required/);
     await fail('GET', '/api/path?from=n_a&to=n_b', undefined, 404, /no node/, 'not_found');
     await fail('GET', '/api/timeline?from=yesterday', undefined, 400, /"from" must look like/);
+    await fail('GET', '/api/timeline?offset=-1', undefined, 400, /"offset" must be a whole number/);
+    await fail('GET', '/api/changes?actor=bot', undefined, 400, /"actor" must be one of/);
     await fail('GET', '/api/digest?from=2025-02-01&to=2025-01-01', undefined, 400, /after/);
     await fail('GET', '/api/nodes/n_missing0/neighbours?depth=9', undefined, 400, /"depth"/);
     await fail('GET', '/api/nodes/n_missing0/neighbours', undefined, 404, /no node/, 'not_found');
