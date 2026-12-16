@@ -105,7 +105,7 @@ Long-press the Sidera icon on the home screen for shortcuts: **Add** opens the A
 
 ## Export
 
-An area or group card has **Export this area** (or group); **More** in Simple mode, and Settings in Full, have **Export everything**. Pick **Markdown** (a document with one heading per node: notes, links, log and quotes) or **JSON** (the same as structured data) and Download. A group export holds everything filed under it; a link to something outside the export still names it. **Leave out private things** drops nodes marked private, with their notes, log and links, and any quote that mentions them; other nodes' own notes stay as written, so look through the file before sharing it. Export reads only and changes nothing. It is not a backup: chats, History and the full text of sources are not in it. Code: `server/export.ts`, `GET /api/export?node=<id>&format=markdown|json&private=leave-out`.
+An area or group card has **Export this area** (or group); **More** in Simple mode, and Settings in Full, have **Export everything**. Pick **Markdown** (a document with one heading per node: notes, links, log and quotes), **JSON** (the same as structured data), or **CSV** (log entries and their numbers as a table for spreadsheets, oldest first) and Download. A group export holds everything filed under it; a link to something outside the export still names it. **Leave out private things** drops nodes marked private, with their notes, log and links, and any quote that mentions them; other nodes' own notes stay as written, so look through the file before sharing it. Export reads only and changes nothing. It is not a backup: chats, History and the full text of sources are not in it. Code: `server/export.ts`, `GET /api/export?node=<id>&format=markdown|json|csv&private=leave-out` (`GET /api/export/formats` lists registered formats).
 
 ## Backups
 
@@ -163,6 +163,7 @@ Each of these is one module with a fixed interface:
 | An AI provider | `registerProvider` in `server/ai/providers.ts` |
 | An AI tool | The registry in `server/ai/tools/` |
 | A file type for ingest | `server/ingest/readers.ts` |
+| An export format | `registerExporter` in `server/export.ts` |
 | An embedding model | `server/embed/index.ts` |
 | Another database engine | Implement `Storage` from `server/storage/types.ts` |
 | A view | `web/src/views/`, reading from the same API |

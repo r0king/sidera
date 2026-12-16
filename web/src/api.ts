@@ -165,6 +165,7 @@ export const api = {
   source: (id: string) => get<'GET /api/sources/:id'>(`/api/sources/${enc(id)}`),
   digest: (from?: string, to?: string) => get<'GET /api/digest'>('/api/digest', { from, to }),
   backup: () => request<Res<'POST /api/backup'>>('POST', '/api/backup'),
+  exportFormats: () => get<'GET /api/export/formats'>('/api/export/formats'),
   exportFile: (query: Query<'GET /api/export'>) => fetchFile('/api/export' + qs(query)),
 
   authStatus: () => get<'GET /api/auth/status'>('/api/auth/status'),

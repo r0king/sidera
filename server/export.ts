@@ -1,10 +1,11 @@
-// Export: one area, one group or the whole graph, as a Markdown document to read or JSON for other programs.
+// Export: one area, one group or the whole graph, as a Markdown document, JSON, CSV, or another registered format.
 // Built only on Storage.listNodes and getNode, so any storage engine gets it for free. It reads and never writes.
+// Add a format by calling registerExporter.
 //
 // It is the owner's own copy, so private nodes are included unless asked to leave them out. Leaving them out
 // drops their notes, log, quotes and links, and any quote elsewhere that mentions something they hold. Notes and
 // log entries of other nodes are the person's own words and stay as written.
-import type { ExportedNode, ExportFormat, GraphExport, GraphNode, NodeDetail, NodeRef } from '../shared/types.ts';
+import type { ExportedNode, ExportFormat, ExportFormatInfo, GraphExport, GraphNode, NodeDetail, NodeRef } from '../shared/types.ts';
 import { addPrivateText, emptyPrivateText, isMarkedPrivate, mentionsPrivate } from './privacy.ts';
 import type { Storage } from './storage/types.ts';
 import { StorageError } from './storage/types.ts';
@@ -228,7 +229,74 @@ export function toMarkdown(data: GraphExport): string {
   return out.join('\n') + '\n';
 }
 
-// ---------------------------------------------------------------- the file
+// ---------------------------------------------------------------- CSV
+
+const CSV_HEADER = ['date', 'area', 'node', 'kind', 'status', 'value', 'unit', 'text', 'node_id'] as const;
+
+function csvCell(value: string): string {
+  const clean = value.replace(/\r\n?/g, '\n');
+  return /[",\n]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
+}
+
+/** Log entries and their numeric values as a UTF-8 CSV table for spreadsheets, oldest first. */
+export function toCsv(data: GraphExport): string {
+  const areaTitle = new Map<string, string>();
+  for (const n of data.nodes) {
+    if (n.kind === 'area') areaTitle.set(n.id, n.title);
+  }
+  for (const a of data.areas) areaTitle.set(a.id, a.title);
+
+  const rows: {
+    date: string;
+    area: string;
+    node: string;
+    kind: string;
+    status: string;
+    value: string;
+    unit: string;
+    text: string;
+    nodeId: string;
+    order: number;
+  }[] = [];
+
+  let order = 0;
+  for (const n of data.nodes) {
+    if (!n.log.length) continue;
+    const area = n.areaId ? areaTitle.get(n.areaId) ?? '' : '';
+    for (const e of n.log) {
+      rows.push({
+        date: e.date,
+        area,
+        node: n.title,
+        kind: n.kind,
+        status: n.status ?? '',
+        value: e.value === null ? '' : String(e.value),
+        unit: e.unit ?? '',
+        text: e.text,
+        nodeId: n.id,
+        order: order++,
+      });
+    }
+  }
+
+  rows.sort(
+    (a, b) =>
+      byText(a.date, b.date) ||
+      byText(a.area, b.area) ||
+      byText(a.node, b.node) ||
+      byText(a.nodeId, b.nodeId) ||
+      a.order - b.order,
+  );
+
+  const lines = [CSV_HEADER.join(',')];
+  for (const r of rows) {
+    lines.push([r.date, r.area, r.node, r.kind, r.status, r.value, r.unit, r.text, r.nodeId].map(csvCell).join(','));
+  }
+  // A UTF-8 BOM lets Excel on Windows open non-ASCII characters cleanly without an import wizard.
+  return '\uFEFF' + lines.join('\n') + '\n';
+}
+
+// ---------------------------------------------------------------- registry & file
 
 /** A name safe to put in a download header and on any disk. */
 function slug(title: string): string {
@@ -241,10 +309,78 @@ export interface ExportFile {
   body: string;
 }
 
+export interface Exporter {
+  /** Short format id used in ?format=..., e.g. "markdown", "json", "csv". */
+  id: string;
+  /** Short button label, e.g. "Markdown", "JSON", "CSV". */
+  label: string;
+  /** Plain-English one-line hint shown under the format selector. */
+  hint: string;
+  /** File extension without the leading dot, e.g. "md", "json", "csv". */
+  extension: string;
+  contentType: string;
+  render(data: GraphExport): string;
+}
+
+const exporters: Exporter[] = [];
+
+export function registerExporter(exporter: Exporter): void {
+  const id = exporter.id.trim().toLowerCase();
+  if (!id) throw new StorageError('invalid', 'An exporter needs a non-empty id.');
+  const ext = exporter.extension.replace(/^\.+/, '').trim();
+  if (!ext) throw new StorageError('invalid', `Exporter "${id}" needs a file extension.`);
+  const next: Exporter = { ...exporter, id, extension: ext };
+  const idx = exporters.findIndex((e) => e.id === id);
+  if (idx >= 0) exporters[idx] = next;
+  else exporters.push(next);
+}
+
+export function listExporters(): ExportFormatInfo[] {
+  return exporters.map(({ id, label, hint }) => ({ id, label, hint }));
+}
+
+export function getExporter(format: string): Exporter | null {
+  return exporters.find((e) => e.id === format) ?? null;
+}
+
+registerExporter({
+  id: 'markdown',
+  label: 'Markdown',
+  hint: 'Reads like a document. Good for notes apps and for reading.',
+  extension: 'md',
+  contentType: 'text/markdown; charset=utf-8',
+  render: toMarkdown,
+});
+
+registerExporter({
+  id: 'json',
+  label: 'JSON',
+  hint: 'Structured data, for other programs.',
+  extension: 'json',
+  contentType: 'application/json; charset=utf-8',
+  render: (data) => JSON.stringify(data, null, 2) + '\n',
+});
+
+registerExporter({
+  id: 'csv',
+  label: 'CSV',
+  hint: 'Log entries and numbers as a table, for spreadsheets.',
+  extension: 'csv',
+  contentType: 'text/csv; charset=utf-8',
+  render: toCsv,
+});
+
 export function exportFile(data: GraphExport, format: ExportFormat): ExportFile {
+  const exporter = getExporter(format);
+  if (!exporter) {
+    const allowed = exporters.map((e) => e.id).join(', ');
+    throw new StorageError('invalid', `"format" must be one of ${allowed}.`);
+  }
   const name = data.scope ? slug(data.scope.title) || data.scope.kind : 'everything';
   const stem = `sidera-${name}-${localDate(new Date(data.exportedAt))}`;
-  return format === 'json'
-    ? { filename: `${stem}.json`, contentType: 'application/json; charset=utf-8', body: JSON.stringify(data, null, 2) + '\n' }
-    : { filename: `${stem}.md`, contentType: 'text/markdown; charset=utf-8', body: toMarkdown(data) };
+  return {
+    filename: `${stem}.${exporter.extension}`,
+    contentType: exporter.contentType,
+    body: exporter.render(data),
+  };
 }

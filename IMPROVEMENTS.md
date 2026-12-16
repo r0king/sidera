@@ -27,7 +27,7 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - [x] History and Timeline at scale: "Load more" paging and filters (History: who made the change and text search; Timeline: area, kind and date range)
 - [x] Browse nodes by area, kind or status: a paginated list view (reachable from the Graph tab and command palette) using `GET /api/nodes`
 - [x] More ingest file formats via `registerReader`: support `.csv`/`.tsv` tables, `.json`/`.jsonl` notes and `.eml` saved emails
-- [ ] Pluggable export formats (`registerExporter`) plus a CSV export of log entries and numbers for spreadsheets
+- [x] Pluggable export formats (`registerExporter`) plus a CSV export of log entries and numbers for spreadsheets
 - [ ] Pluggable embedding providers (`registerEmbedder`) with an OpenAI-compatible embeddings option alongside the local model and test hash embedder
 
 ## Log
@@ -54,3 +54,4 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - 2026-12-16: History and Timeline at scale. Added "Load more" paging and filters to History (who made the change and summary search via `GET /api/changes`) and Timeline (area, kind, and date range via `GET /api/timeline`), backed by `usePaged` (`server/storage/grafeo.ts`, `web/src/views/History.tsx`, `web/src/views/Timeline.tsx`).
 - 2026-12-16: Browse nodes. Added a paginated node list filtered by area, kind, and status (including "No area" and "No status") via `GET /api/nodes`, reachable from the Graph tab's List toggle, the Full workspace's Nodes panel, and the command palette (`web/src/views/Nodes.tsx`, `web/src/simple/GraphTab.tsx`, `server/storage/grafeo.ts`).
 - 2026-12-16: More ingest file formats. Added readers via `registerReader` for `.csv`/`.tsv` tables (Markdown pipe tables), `.json`/`.jsonl` notes, and `.eml` saved emails (MIME multipart, RFC 2047 headers, quoted-printable/base64, HTML fallback, attachment names), and updated the file picker (`server/ingest/formats.ts`, `server/ingest/readers.ts`, `web/src/files.ts`).
+- 2026-12-17: Pluggable export formats and CSV export. Added `registerExporter` / `listExporters`, `GET /api/export/formats`, and a UTF-8 CSV export (`toCsv`) of log entries and numbers for spreadsheets, wired into the Export box (`server/export.ts`, `server/api/graph.ts`, `web/src/ExportBox.tsx`).

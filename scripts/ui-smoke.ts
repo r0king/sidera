@@ -13,7 +13,7 @@ import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import type { Page, Route } from 'playwright-core';
 import type {
-  AiProfile, AiProfileView, AppliedChange, CheckinRun, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest,
+  AiProfile, AiProfileView, AppliedChange, CheckinRun, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest, ExportFormatInfo,
   GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, DueList, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing, DuplicateList, DuplicatePair, DuplicateGroup, DuplicateDismissal,
   SearchHit, Series, Source, SourceSummary, StarterQuestions, Status, Subgraph, TimelineEntry,
 } from '../shared/types.ts';
@@ -582,12 +582,23 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     state.dups.back.push(id);
     return { body: { ok: true } };
   }
+  if (key === 'GET /export/formats') {
+    return {
+      body: [
+        { id: 'markdown', label: 'Markdown', hint: 'Reads like a document. Good for notes apps and for reading.' },
+        { id: 'json', label: 'JSON', hint: 'Structured data, for other programs.' },
+        { id: 'csv', label: 'CSV', hint: 'Log entries and numbers as a table, for spreadsheets.' },
+      ] satisfies ExportFormatInfo[],
+    };
+  }
   if (key === 'GET /export') {
     const asked = Object.fromEntries(query);
     state.exports.push(asked);
     const name = asked.node ? byId(asked.node)!.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'everything';
-    const ext = asked.format === 'json' ? 'json' : 'md';
-    return { raw: `# Sidera: ${name}\n`, contentType: 'text/markdown', headers: { 'content-disposition': `attachment; filename="sidera-${name}-${dayOffset(0)}.${ext}"` } };
+    const ext = asked.format === 'json' ? 'json' : asked.format === 'csv' ? 'csv' : 'md';
+    const contentType = asked.format === 'json' ? 'application/json' : asked.format === 'csv' ? 'text/csv' : 'text/markdown';
+    const raw = asked.format === 'csv' ? '\uFEFFdate,area,node,kind,status,value,unit,text,node_id\n' : `# Sidera: ${name}\n`;
+    return { raw, contentType, headers: { 'content-disposition': `attachment; filename="sidera-${name}-${dayOffset(0)}.${ext}"` } };
   }
   if (key === 'GET /timeline') {
     const areaId = query.get('areaId');
@@ -2548,6 +2559,14 @@ async function main() {
         if (!/^sidera-everything-[0-9-]+\.md$/.test(file.suggestedFilename())) throw new Error(`the file is called ${file.suggestedFilename()}`);
         const asked = state.exports.at(-1);
         if (asked?.node || asked?.format !== 'markdown' || asked.private !== 'include') throw new Error(`the server was asked for ${JSON.stringify(asked)}`);
+
+        await pg.locator('[data-testid="export-open"]').click();
+        await psee('[data-testid="export-csv"]', 'the CSV format button');
+        await pg.locator('[data-testid="export-csv"]').click();
+        const [csvFile] = await Promise.all([pg.waitForEvent('download'), pg.locator('[data-testid="export-download"]').click()]);
+        if (!/^sidera-everything-[0-9-]+\.csv$/.test(csvFile.suggestedFilename())) throw new Error(`the CSV file is called ${csvFile.suggestedFilename()}`);
+        const askedCsv = state.exports.at(-1);
+        if (askedCsv?.node || askedCsv?.format !== 'csv' || askedCsv.private !== 'include') throw new Error(`the server was asked for ${JSON.stringify(askedCsv)}`);
       });
 
       // Security: no password at first (with a warning), set one, make and remove a key for another program.

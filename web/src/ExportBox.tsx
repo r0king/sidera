@@ -1,24 +1,42 @@
-// Export: download one area, one group or the whole graph, as a document to read or as data for other programs.
+// Export: download one area, one group or the whole graph, as a document to read, structured data, or CSV.
 // Closed it is one button; open it asks the format and whether to leave private things out.
-import { useState } from 'react';
-import type { ExportFormat, GraphNode } from '../../shared/types.ts';
+import { useEffect, useState } from 'react';
+import type { ExportFormat, ExportFormatInfo, GraphNode } from '../../shared/types.ts';
 import { api, errorMessage } from './api.ts';
 import { notify } from './store.ts';
 import { Switch } from './simple/parts.tsx';
 
-const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
+const DEFAULT_FORMATS: ExportFormatInfo[] = [
   { id: 'markdown', label: 'Markdown', hint: 'Reads like a document. Good for notes apps and for reading.' },
   { id: 'json', label: 'JSON', hint: 'Structured data, for other programs.' },
+  { id: 'csv', label: 'CSV', hint: 'Log entries and numbers as a table, for spreadsheets.' },
 ];
 
 /** `node` is an area or group; null exports the whole graph. */
 export function ExportBox({ node }: { node: GraphNode | null }) {
   const [open, setOpen] = useState(false);
+  const [formats, setFormats] = useState<ExportFormatInfo[]>(DEFAULT_FORMATS);
   const [format, setFormat] = useState<ExportFormat>('markdown');
   const [leaveOut, setLeaveOut] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const label = node ? `Export this ${node.kind}` : 'Export everything';
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    api
+      .exportFormats()
+      .then((list) => {
+        if (cancelled || !list.length) return;
+        setFormats(list);
+        setFormat((cur) => (list.some((f) => f.id === cur) ? cur : list[0].id));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   if (!open) {
     return (
@@ -51,26 +69,31 @@ export function ExportBox({ node }: { node: GraphNode | null }) {
     }
   };
 
+  const privacyNote =
+    format === 'csv'
+      ? leaveOut
+        ? 'Nodes marked private and their log entries are left out. Look through the file before you share it: other log text may still mention them.'
+        : 'Includes log entries on private things. Keep it somewhere safe.'
+      : leaveOut
+        ? 'Nodes marked private are left out, with their notes, log and links. Look through the file before you share it: your other notes may still mention them.'
+        : 'The file holds the nodes, links, log and quotes, private ones included. Keep it somewhere safe.';
+
   return (
     <section className="export-box" data-testid="export-box" aria-label={label}>
       <strong>{label}</strong>
       <div className="seg stretch" role="group" aria-label="File format">
-        {FORMATS.map((f) => (
+        {formats.map((f) => (
           <button key={f.id} type="button" data-testid={`export-${f.id}`} aria-pressed={format === f.id} onClick={() => setFormat(f.id)}>
             {f.label}
           </button>
         ))}
       </div>
-      <span className="muted small-text">{FORMATS.find((f) => f.id === format)?.hint}</span>
+      <span className="muted small-text">{formats.find((f) => f.id === format)?.hint}</span>
       <div className="aud-row">
         <span className="aud-label">Leave out private things</span>
         <Switch checked={leaveOut} label="Leave out private things" onChange={setLeaveOut} />
       </div>
-      <span className="muted small-text">
-        {leaveOut
-          ? 'Nodes marked private are left out, with their notes, log and links. Look through the file before you share it: your other notes may still mention them.'
-          : 'The file holds the nodes, links, log and quotes, private ones included. Keep it somewhere safe.'}
-      </span>
+      <span className="muted small-text">{privacyNote}</span>
       {err && (
         <span className="error-text small-text" role="alert">
           {err}

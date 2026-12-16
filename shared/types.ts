@@ -288,7 +288,13 @@ export interface StaleSnooze {
   until: string;
 }
 
-export type ExportFormat = 'markdown' | 'json';
+export type ExportFormat = 'markdown' | 'json' | 'csv' | (string & {});
+
+export interface ExportFormatInfo {
+  id: ExportFormat;
+  label: string;
+  hint: string;
+}
 
 /** One node in an export, with its log and the passages it came from. */
 export interface ExportedNode {
