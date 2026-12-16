@@ -25,7 +25,7 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - [ ] Classic / Constellation map look switch *(ask)*
 - [ ] Read-only share link for one area *(ask: this is the "sharing" phase)*
 - [x] History and Timeline at scale: "Load more" paging and filters (History: who made the change and text search; Timeline: area, kind and date range)
-- [ ] Browse nodes by area, kind or status: a paginated list view (reachable from the Graph tab and command palette) using `GET /api/nodes`
+- [x] Browse nodes by area, kind or status: a paginated list view (reachable from the Graph tab and command palette) using `GET /api/nodes`
 - [ ] More ingest file formats via `registerReader`: support `.csv`/`.tsv` tables, `.json`/`.jsonl` notes and `.eml` saved emails
 - [ ] Pluggable export formats (`registerExporter`) plus a CSV export of log entries and numbers for spreadsheets
 - [ ] Pluggable embedding providers (`registerEmbedder`) with an OpenAI-compatible embeddings option alongside the local model and test hash embedder
@@ -52,3 +52,4 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - 2026-12-15: Steady UI smoke test. Held the mock's "Reading" card until captured in `ingest-to-review` (keeping `accept-and-undo-in-feed` in sync), paused 3D idle orbit and auto-framing while a node is hovered, cleaned up 3D framing timers, and had `3d-click-node` wait for the reheated layout to settle and confirm the hover card before clicking (`scripts/ui-smoke.ts`, `web/src/Scene3D.tsx`).
 - 2026-12-16: Timeline day groups. Gave Timeline day sections their own `.tl-day` class and scoped the schedule day buttons to `.days .day`, removing the boxed button styling (`web/src/views/Timeline.tsx`, `web/src/styles.css`).
 - 2026-12-16: History and Timeline at scale. Added "Load more" paging and filters to History (who made the change and summary search via `GET /api/changes`) and Timeline (area, kind, and date range via `GET /api/timeline`), backed by `usePaged` (`server/storage/grafeo.ts`, `web/src/views/History.tsx`, `web/src/views/Timeline.tsx`).
+- 2026-12-16: Browse nodes. Added a paginated node list filtered by area, kind, and status (including "No area" and "No status") via `GET /api/nodes`, reachable from the Graph tab's List toggle, the Full workspace's Nodes panel, and the command palette (`web/src/views/Nodes.tsx`, `web/src/simple/GraphTab.tsx`, `server/storage/grafeo.ts`).

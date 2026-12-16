@@ -480,6 +480,22 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     return { body: { nodes: G.nodes.filter((n) => keep.has(n.id)), links: G.links.filter((l) => keep.has(l.from) && keep.has(l.to)) } satisfies Subgraph };
   }
   if (key === 'GET /meta') return { body: meta() };
+  if (key === 'GET /nodes') {
+    const kind = query.get('kind')?.trim().toLowerCase();
+    const status = query.get('status');
+    const areaId = query.get('areaId');
+    const offset = Math.max(0, Number(query.get('offset') ?? 0) || 0);
+    const limit = Math.max(1, Number(query.get('limit') ?? 200) || 200);
+    const picked = G.nodes
+      .filter((n) => {
+        if (kind && n.kind !== kind) return false;
+        if (status && (status === 'none' ? n.status !== null : n.status !== status)) return false;
+        if (areaId && (areaId === 'none' ? n.areaId !== null : n.areaId !== areaId)) return false;
+        return true;
+      })
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.title.localeCompare(b.title)));
+    return { body: picked.slice(offset, offset + limit) };
+  }
   if (nodeMatch && method === 'GET') {
     const id = decodeURIComponent(nodeMatch[1]);
     if (nodeMatch[2] === 'neighbours') return { body: neighbourhood(id) };
@@ -1360,6 +1376,26 @@ async function main() {
         await page.locator('[data-testid="sheet-close"]').click();
       });
 
+      await step('graph-browse-simple', async () => {
+        if (!MOCK) return;
+        await tabTo('graph');
+        await page.locator('[data-testid="graph-list-btn"]').click();
+        await see('[data-testid="graph-list"]', 'the node list in the Graph tab');
+        await see('[data-testid="node-row"]', 'nodes in the list');
+        const work = titleId('Work');
+        await page.locator('[data-testid="nodes-area"]').selectOption(work);
+        await page.waitForFunction(`Array.from(document.querySelectorAll('[data-testid="node-row"]')).every(el => el.getAttribute('data-area') === ${JSON.stringify(work)})`, undefined, { timeout: 5000 });
+        await page.locator('[data-testid="nodes-status"]').selectOption('active');
+        await page.waitForFunction("Array.from(document.querySelectorAll('[data-testid=\"node-row\"]')).every(el => el.getAttribute('data-status') === 'active')", undefined, { timeout: 5000 });
+        await shot('graph-browse-list');
+        await page.locator('[data-testid="nodes-clear"]').click();
+        await page.locator('[data-testid="node-row"]').first().click();
+        await see('[data-testid="node-card"] h2', 'the node card opened from the list');
+        await page.locator('[data-testid="sheet-close"]').click();
+        await page.locator('[data-testid="mode-2d"]').click();
+        await see('[data-testid="map"] canvas', 'the map after returning from List');
+      });
+
       // "Sort into groups" waits until 15 things sit straight under an area.
       await step('sort-into-groups', async () => {
         if (!MOCK) return;
@@ -1448,6 +1484,16 @@ async function main() {
         await see('[data-testid="ingest-input"]', 'the add sheet');
         await page.keyboard.press('Escape');
         await page.waitForTimeout(300);
+        // Browse nodes in the palette opens the Graph tab in List view
+        await page.keyboard.press('Control+k');
+        await see(palette, 'the command palette for Browse nodes');
+        await page.keyboard.type('browse');
+        await see('[data-testid="palette-action-browse-nodes"]', 'Browse nodes in Simple palette');
+        await page.keyboard.press('Enter');
+        await gone('Browse nodes');
+        await see('[data-testid="graph-list"]', 'the Graph list view after picking Browse nodes');
+        await page.locator('[data-testid="mode-2d"]').click();
+        await see('[data-testid="map"] canvas', 'the map after returning from Browse nodes');
       });
 
       await step('more-schedule-desktop', async () => {
@@ -1702,6 +1748,44 @@ async function main() {
       } finally {
         CHANGES.splice(CHANGES.length - extraChanges.length, extraChanges.length);
       }
+
+      // Nodes: filter by area, kind, status, and Load more
+      const extraNodes: GraphNode[] = [];
+      const healthId = titleId('Health');
+      for (let i = 0; i < 55; i++) {
+        extraNodes.push({
+          id: `n_page_${i}`,
+          title: `Paged note ${i}`,
+          kind: 'note',
+          notes: '',
+          status: null,
+          due: null,
+          createdAt: iso(60 + i),
+          updatedAt: iso(60 + i),
+          areaId: healthId,
+          degree: 0,
+          hiddenFrom: [],
+          hiddenEffective: [],
+        });
+      }
+      G.nodes.push(...extraNodes);
+      try {
+        await openView('nodes');
+        await see('[data-testid="nodes-filters"]', 'nodes filters');
+        await see('[data-testid="nodes-more"]', 'Nodes Load more button when over a page');
+        await page.locator('[data-testid="nodes-more"]').click();
+        await page.waitForFunction("document.querySelectorAll('[data-testid=\"node-row\"]').length > 50", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="nodes-kind"]').selectOption('goal');
+        await page.waitForFunction("Array.from(document.querySelectorAll('[data-testid=\"node-row\"]')).every(el => el.getAttribute('data-kind') === 'goal')", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="nodes-status"]').selectOption('none');
+        await page.waitForFunction("document.querySelector('[data-testid=\"panel-nodes\"] .state.empty') !== null", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="nodes-clear"]').click();
+        await see('[data-testid="nodes-more"]', 'Nodes Load more after clearing filters');
+        await page.locator('[data-testid="node-row"]').first().click();
+        await see('[data-testid="node-panel"] .title-input', 'the node panel after clicking a node row');
+      } finally {
+        G.nodes.splice(G.nodes.length - extraNodes.length, extraNodes.length);
+      }
     });
 
     // Select a node by searching for it with the keyboard shortcut.
@@ -1925,6 +2009,11 @@ async function main() {
       await page.keyboard.press('Enter');
       await see('[data-testid="panel-timeline"]', 'the Timeline panel after picking it in the palette');
       if (await page.locator('[data-testid="palette"]').count()) throw new Error('the palette stayed open');
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('browse');
+      await see('[data-testid="palette-action-view-nodes"]', 'Browse nodes in Full palette');
+      await page.keyboard.press('Enter');
+      await see('[data-testid="panel-nodes"]', 'the Nodes panel after picking it in the palette');
       await page.keyboard.press('Control+k');
       await page.keyboard.type('close side');
       await see('[data-testid="palette-action-close-view"]', 'Close the side panel');
@@ -2392,10 +2481,26 @@ async function main() {
         await psee('[data-testid="scene3d-tools"]', 'the 3D controls', 15000);
         await pg.waitForTimeout(4500);
         await noSideways('Graph in 3D');
-        await bigEnough('[data-testid="mode-2d"], [data-testid="mode-3d"]', 'the 2D and 3D toggle');
+        await bigEnough('[data-testid="mode-2d"], [data-testid="mode-3d"], [data-testid="graph-list-btn"]', 'the 2D, 3D and List toggle');
         await pshot('graph-3d-view');
         await pg.locator('[data-testid="mode-2d"]').click();
         await psee('[data-testid="map"] canvas', 'the 2D map again');
+      });
+
+      await pstep('graph-browse-phone', async () => {
+        if (!MOCK) return;
+        await pg.locator('[data-testid="graph-list-btn"]').click();
+        await psee('[data-testid="graph-list"] [data-testid="node-row"]', 'nodes in the phone Graph list');
+        await noSideways('Graph list');
+        await pg.locator('[data-testid="nodes-area"]').selectOption(titleId('Health'));
+        await pshot('graph-list');
+        await pg.locator('[data-testid="node-row"]').first().click();
+        await psee('[data-testid="node-card"] h2', 'the node card from the phone list');
+        await pg.locator('[data-testid="sheet-close"]').click();
+        await pg.waitForFunction("!document.querySelector('[data-testid=\"node-card\"]')", undefined, { timeout: 4000 });
+        await pg.locator('[data-testid="nodes-clear"]').click();
+        await pg.locator('[data-testid="mode-2d"]').click();
+        await psee('[data-testid="map"] canvas', 'the 2D map after List');
       });
 
       await pstep('more', async () => {
@@ -2713,6 +2818,10 @@ async function main() {
           await pg.waitForTimeout(700);
           await noSideways(`the ${q} tab at 360 px`);
         }
+        await pg.goto(`${BASE}/?tab=graph`, { waitUntil: 'load' });
+        await pg.locator('[data-testid="graph-list-btn"]').click();
+        await psee('[data-testid="graph-list"] [data-testid="node-row"]', 'nodes at 360 px');
+        await noSideways('the graph list at 360 px');
         await pg.goto(`${BASE}/?tab=talk`, { waitUntil: 'load' });
         await pg.locator('[data-testid="open-ingest"]').click();
         await psee('[data-testid="ingest-sheet"]', 'the sheet at 360');

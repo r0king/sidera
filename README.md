@@ -16,7 +16,7 @@ Then open http://localhost:4680. The server listens on this machine only.
 
 The page opens in **Simple** mode: one box to write, paste or ask, and a feed of what needs your attention. The **Simple | Full** switch at the top opens the full workspace with the map, the node panel and every view.
 
-**Search and commands:** press **Ctrl+K** (Cmd+K on a Mac) on any screen, or **/** in Simple mode, or the **Search** button on the left rail. One box finds a node by name (Enter opens its card in Simple, or selects it on the map in Full) or runs an action such as Add something, Open History, New node, Show the map in 3D or Undo last change. Arrow keys move, Enter opens, Esc clears the text and then closes. In Full mode **/** still jumps to the map's search box. Code: `web/src/CommandPalette.tsx`.
+**Search and commands:** press **Ctrl+K** (Cmd+K on a Mac) on any screen, or **/** in Simple mode, or the **Search** button on the left rail. One box finds a node by name (Enter opens its card in Simple, or selects it on the map in Full) or runs an action such as Add something, Browse nodes, Open History, New node, Show the map in 3D or Undo last change. Arrow keys move, Enter opens, Esc clears the text and then closes. In Full mode **/** still jumps to the map's search box. In the Graph tab, **List** switches between the map and a paginated node list filtered by area, kind or status (also **Nodes** on the rail in Full mode). Code: `web/src/CommandPalette.tsx`, `web/src/views/Nodes.tsx`.
 
 ## Keep it running
 

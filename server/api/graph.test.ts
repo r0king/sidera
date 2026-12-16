@@ -78,6 +78,8 @@ test('every graph route works through the app', async () => {
     const list = await get<GraphNode[]>('/api/nodes?kind=goal&limit=10');
     assert.deepEqual(list.map((n) => n.title), ['Run a 10k']);
     assert.equal((await get<GraphNode[]>(`/api/nodes?areaId=${health}&status=active`)).length, 0);
+    assert.equal((await get<GraphNode[]>(`/api/nodes?areaId=${health}&status=none`)).length, 3);
+    assert.equal((await get<GraphNode[]>('/api/nodes?areaId=none')).length, 0);
     assert.equal((await get<GraphNode[]>('/api/nodes?limit=1&offset=1')).length, 1);
 
     const near = await get<Subgraph>(`/api/nodes/${g}/neighbours?depth=2&limit=50`);

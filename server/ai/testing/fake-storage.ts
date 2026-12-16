@@ -137,11 +137,18 @@ export class FakeStorage implements Storage {
   async getNodes(ids: string[]): Promise<GraphNode[]> {
     return ids.map((i) => this.state.nodes.get(i)).filter((n): n is GraphNode => !!n).map((n) => this.withDegree(n));
   }
-  async listNodes(filter: { kind?: string; status?: Status; limit?: number; offset?: number } = {}): Promise<GraphNode[]> {
-    let all = [...this.state.nodes.values()];
-    if (filter.kind) all = all.filter((n) => n.kind === filter.kind);
-    if (filter.status) all = all.filter((n) => n.status === filter.status);
-    return all.slice(filter.offset ?? 0, (filter.offset ?? 0) + (filter.limit ?? 100)).map((n) => this.withDegree(n));
+  async listNodes(filter: { kind?: string; status?: Status | 'none'; areaId?: string; limit?: number; offset?: number } = {}): Promise<GraphNode[]> {
+    const kind = filter.kind ? filter.kind.trim().toLowerCase() : null;
+    let all = [...this.state.nodes.values()].map((n) => this.withDegree(n));
+    if (kind) all = all.filter((n) => n.kind === kind);
+    if (filter.status) {
+      all = all.filter((n) => (filter.status === 'none' ? n.status === null : n.status === filter.status));
+    }
+    if (filter.areaId) {
+      all = all.filter((n) => (filter.areaId === 'none' ? n.areaId === null : n.areaId === filter.areaId));
+    }
+    all.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.title.localeCompare(b.title)));
+    return all.slice(filter.offset ?? 0, (filter.offset ?? 0) + (filter.limit ?? 100));
   }
   async search(query: string, opts: { limit?: number; kinds?: string[] } = {}): Promise<SearchHit[]> {
     if (this.failSearch) throw this.failSearch;

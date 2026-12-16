@@ -17,6 +17,7 @@ import { Ask } from './views/Ask.tsx';
 import { Digest } from './views/Digest.tsx';
 import { History } from './views/History.tsx';
 import { Inbox } from './views/Inbox.tsx';
+import { Nodes } from './views/Nodes.tsx';
 import { Review } from './views/Review.tsx';
 import { Settings } from './views/Settings.tsx';
 import { Timeline } from './views/Timeline.tsx';
@@ -25,13 +26,14 @@ const ICONS: Record<ViewId, ReactNode> = {
   inbox: <path d="M3 13h5l1.5 3h5L16 13h5M3 13l2.5-8h13L21 13v6H3z" />,
   review: <path d="M5 12l4.5 4.5L19 7M4 4h16v16H4z" />,
   ask: <path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" />,
+  nodes: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
   timeline: <path d="M6 3v18M6 7h12M6 12h8M6 17h11" />,
   history: <path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4M12 8v4l3 2" />,
   digest: <path d="M5 20V10M12 20V4M19 20v-7" />,
   settings: <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />,
 };
-const LABELS: Record<ViewId, string> = { inbox: 'Inbox', review: 'Review', ask: 'Ask', timeline: 'Timeline', history: 'History', digest: 'Digest', settings: 'Settings' };
-const ORDER: ViewId[] = ['inbox', 'review', 'ask', 'timeline', 'history', 'digest', 'settings'];
+const LABELS: Record<ViewId, string> = { inbox: 'Inbox', review: 'Review', ask: 'Ask', nodes: 'Nodes', timeline: 'Timeline', history: 'History', digest: 'Digest', settings: 'Settings' };
+const ORDER: ViewId[] = ['inbox', 'review', 'ask', 'nodes', 'timeline', 'history', 'digest', 'settings'];
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -98,6 +100,8 @@ function SidePanel({ view }: { view: ViewId }) {
       return <Review />;
     case 'ask':
       return <Ask />;
+    case 'nodes':
+      return <Nodes />;
     case 'timeline':
       return <Timeline />;
     case 'history':

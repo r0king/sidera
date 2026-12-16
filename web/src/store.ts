@@ -117,7 +117,7 @@ export function useGraphVersion(): number {
 
 // ------------------------------------------------------------------ app state
 
-export type ViewId = 'inbox' | 'review' | 'ask' | 'timeline' | 'history' | 'digest' | 'settings';
+export type ViewId = 'inbox' | 'review' | 'ask' | 'nodes' | 'timeline' | 'history' | 'digest' | 'settings';
 export type UiMode = 'simple' | 'full';
 
 export interface Filters {
@@ -162,6 +162,8 @@ export interface AppState {
   selectedId: string | null;
   focusMode: boolean;
   mode: '2d' | '3d';
+  /** Simple mode's Graph tab: the 2D/3D map, or the paginated node list. */
+  graphView: 'map' | 'list';
   filters: Filters;
   meta: Meta | null;
   pathIds: string[];
@@ -247,6 +249,7 @@ let state: AppState = {
   selectedId: null,
   focusMode: readBoolPref(FOCUS_KEY, true),
   mode: readMapMode(),
+  graphView: 'map',
   filters: { areas: [], kinds: [], statuses: [] },
   meta: null,
   pathIds: [],

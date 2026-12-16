@@ -333,6 +333,12 @@ test('areaId is the nearest area, ties go to the first title, and degree counts 
     assert.equal((await get('alone')).areaId, work);
     const listed = await s.listNodes({ areaId: work });
     assert.ok(listed.some((n) => n.title === 'Alone') && listed.every((n) => n.areaId === work));
+    assert.equal((await s.listNodes({ areaId: 'none' })).length, 0);
+    await apply(s, [{ op: 'createNode', title: 'Unfiled', kind: 'note', status: 'active' }]);
+    assert.deepEqual((await s.listNodes({ areaId: 'none' })).map((n) => n.title), ['Unfiled']);
+    assert.deepEqual((await s.listNodes({ status: 'active' })).map((n) => n.title), ['Unfiled']);
+    assert.ok((await s.listNodes({ status: 'none' })).every((n) => n.status === null));
+    assert.equal((await s.listNodes({ status: 'none', areaId: 'none' })).length, 0);
     assert.equal((await s.listNodes({ kind: 'AREA' })).length, 10);
     assert.deepEqual((await s.listNodes({ kind: 'goal' })).map((n) => n.title), ['Both']);
   });

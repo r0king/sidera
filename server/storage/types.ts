@@ -30,7 +30,7 @@ export interface Storage {
   // ---- reads -------------------------------------------------------------
   getNode(id: string): Promise<NodeDetail | null>;
   getNodes(ids: string[]): Promise<GraphNode[]>;
-  listNodes(filter?: { kind?: string; status?: Status; areaId?: string; limit?: number; offset?: number }): Promise<GraphNode[]>;
+  listNodes(filter?: { kind?: string; status?: Status | 'none'; areaId?: string; limit?: number; offset?: number }): Promise<GraphNode[]>;
   /** Keyword and meaning search over node titles, notes, and log entries. A hit on an entry returns its node. */
   search(query: string, opts?: { limit?: number; mode?: 'hybrid' | 'keyword' | 'meaning'; kinds?: string[] }): Promise<SearchHit[]>;
   /** Nodes within `depth` hops (1 to 3) over user links only, plus the links among them. Includes the start node. */

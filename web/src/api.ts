@@ -134,6 +134,7 @@ const get = <K extends keyof Routes>(path: string, query?: Query<K>, signal?: Ab
 export const api = {
   overview: (limit?: number) => get<'GET /api/overview'>('/api/overview', { limit }),
   meta: () => get<'GET /api/meta'>('/api/meta'),
+  nodes: (query: Query<'GET /api/nodes'> = {}) => get<'GET /api/nodes'>('/api/nodes', query),
   node: (id: string) => get<'GET /api/nodes/:id'>(`/api/nodes/${enc(id)}`),
   neighbours: (id: string, depth = 1, limit?: number) =>
     get<'GET /api/nodes/:id/neighbours'>(`/api/nodes/${enc(id)}/neighbours`, { depth, limit }),

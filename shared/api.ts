@@ -4,7 +4,7 @@
 import type {
   Actor, AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, DueList, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
-  Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView, ExportFormat,
+  Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Status, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView, ExportFormat,
 } from './types.ts';
 
 // ============================================================ sign-in routes
@@ -32,7 +32,7 @@ export interface GraphApi {
   /** Map's first load: areas, most connected nodes, links among them. */
   'GET /api/overview': { query: { limit?: number }; response: Subgraph };
   'GET /api/meta': { response: Meta };
-  'GET /api/nodes': { query: { kind?: string; status?: string; areaId?: string; limit?: number; offset?: number }; response: GraphNode[] };
+  'GET /api/nodes': { query: { kind?: string; status?: Status | 'none'; areaId?: string; limit?: number; offset?: number }; response: GraphNode[] };
   'GET /api/nodes/:id': { response: NodeDetail };
   'GET /api/nodes/:id/neighbours': { query: { depth?: number; limit?: number }; response: Subgraph };
   'GET /api/nodes/:id/series': { response: Series[] };

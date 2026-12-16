@@ -60,7 +60,7 @@ function idList(v: unknown): string[] {
   return v as string[];
 }
 
-const STATUS = ['active', 'paused', 'done', 'rejected'];
+const STATUS = ['active', 'paused', 'done', 'rejected', 'none'];
 const ACTOR = ['user', 'ai', 'setup'];
 
 export function graphRoutes(ctx: AppContext): Hono {
@@ -79,7 +79,7 @@ export function graphRoutes(ctx: AppContext): Hono {
     return c.json(
       await storage.listNodes({
         kind: textParam(c, 'kind'),
-        status: status as Status | undefined,
+        status: status as Status | 'none' | undefined,
         areaId: textParam(c, 'areaId'),
         limit: intParam(c, 'limit', 1, 5000),
         offset: intParam(c, 'offset', 0, 10_000_000),
