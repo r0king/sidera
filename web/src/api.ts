@@ -184,7 +184,7 @@ export const api = {
   saveKey: (keyEnv: string, value: string) => request<Res<'PUT /api/ai/keys'>>('PUT', '/api/ai/keys', { keyEnv, value }),
   testProfile: (name: string) => request<Res<'POST /api/ai/profiles/:name/test'>>('POST', `/api/ai/profiles/${enc(name)}/test`),
   presets: (): Promise<AiProfile[]> => get<'GET /api/ai/presets'>('/api/ai/presets'),
-  /** Turns a PDF, Word file or web page into text. Nothing is stored. */
+  /** Turns a document, table, JSON or email file into text. Nothing is stored. */
   extract: (file: File) => upload<Res<'POST /api/extract'>>('/api/extract', file),
   ingest: (body: Body<'POST /api/ingest'>) => request<Res<'POST /api/ingest'>>('POST', '/api/ingest', body),
   capture: (text: string) => request<Res<'POST /api/capture'>>('POST', '/api/capture', { text }),

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Source, SourceSummary } from '../../../shared/types.ts';
 import { api, errorMessage, isCode, markOffline } from '../api.ts';
 import { goView, openReview, refreshPending } from '../actions.ts';
-import { FILE_ACCEPT, readPickedFile } from '../files.ts';
+import { FILE_ACCEPT, FILE_KINDS, readPickedFile } from '../files.ts';
 import { enqueueAdd, flushOutbox, removeQueuedAdd, useOutbox } from '../outbox.ts';
 import { previewText } from '../outboxStore.ts';
 import { notify, setState, useApp } from '../store.ts';
@@ -203,7 +203,7 @@ export function Inbox() {
         <div className="row">
           <input aria-label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" disabled={busy !== null} />
           <input ref={file} type="file" accept={FILE_ACCEPT} hidden onChange={(e) => void pickFile(e.target.files?.[0])} data-testid="file-input" />
-          <button type="button" className="btn" onClick={() => file.current?.click()} disabled={busy !== null || reading !== null} title="PDF, Word, text or Markdown">
+          <button type="button" className="btn" onClick={() => file.current?.click()} disabled={busy !== null || reading !== null} title={FILE_KINDS}>
             {reading ? `Reading ${reading}…` : 'Pick a file…'}
           </button>
         </div>

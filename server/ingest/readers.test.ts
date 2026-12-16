@@ -31,7 +31,7 @@ test('an unsupported extension is invalid/400 and names the supported types', ()
 });
 
 test('a new reader is one registerReader call', () => {
-  registerReader({ name: 'CSV', extensions: ['.csv'], read: (t) => t.split('\n').map((l) => l.replace(/,/g, ' | ')).join('\n') });
-  assert.equal(readSource('a,b\nc,d', 'x.csv'), 'a | b\nc | d');
-  assert.ok(supportedExtensions().includes('.csv'));
+  registerReader({ name: 'Custom', extensions: ['.custom'], read: (t) => t.split('\n').map((l) => l.replace(/,/g, ' | ')).join('\n') });
+  assert.equal(readSource('a,b\nc,d', 'x.custom'), 'a | b\nc | d');
+  assert.ok(supportedExtensions().includes('.custom'));
 });

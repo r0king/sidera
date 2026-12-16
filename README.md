@@ -49,7 +49,7 @@ Then open `http://<your-machine>.<your-tailnet>.ts.net:4680` (or `http://<your-m
 | `server/storage/` | The only code that talks to the database |
 | `server/ai/` | Providers, tools, ingest, ask, talk |
 | `server/schedule/`, `server/push/` | Check-in schedule and notifications (Web Push) |
-| `server/ingest/` | One reader per file type |
+| `server/ingest/` | One reader per file type (text, Markdown, PDF, Word, HTML, CSV/TSV, JSON/JSONL, `.eml` emails) |
 | `server/api/` | The routes the page calls |
 | `web/` | The page |
 | `shared/` | The data and API contract both sides are written against |

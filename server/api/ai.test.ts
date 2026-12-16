@@ -340,11 +340,21 @@ test('extract over HTTP: a file upload comes back as text; bad uploads are refus
     return app.request('/api/extract', { method: 'POST', body: form });
   };
   const formats = (await (await app.request('/api/ingest/formats')).json()) as { extensions: string[] };
-  assert.ok(formats.extensions.includes('.pdf') && formats.extensions.includes('.docx') && formats.extensions.includes('.md'));
+  for (const ext of ['.pdf', '.docx', '.md', '.csv', '.tsv', '.json', '.jsonl', '.eml']) {
+    assert.ok(formats.extensions.includes(ext), ext);
+  }
 
   const ok = await upload('trip.html', '<h1>Trip</h1><p>Left at nine.</p>');
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), { filename: 'trip.html', text: '# Trip\n\nLeft at nine.', chars: 21, reader: 'Web page' });
+
+  const csvRes = await upload('habits.csv', 'Day,Km\nSat,14\n');
+  assert.equal(csvRes.status, 200);
+  assert.deepEqual(await csvRes.json(), { filename: 'habits.csv', text: '| Day | Km |\n| --- | --- |\n| Sat | 14 |', chars: 39, reader: 'CSV table' });
+
+  const emlRes = await upload('note.eml', 'From: sam@example.com\r\nSubject: Ping\r\n\r\nMeet at 5pm.');
+  assert.equal(emlRes.status, 200);
+  assert.equal(((await emlRes.json()) as { reader: string }).reader, 'Email');
 
   const bad = async (res: Response | Promise<Response>, match: RegExp) => {
     const r = await res;
@@ -356,6 +366,8 @@ test('extract over HTTP: a file upload comes back as text; bad uploads are refus
   await bad(upload('sheet.xlsx', 'PK'), /cannot read ".xlsx" files/);
   await bad(upload('empty.txt', ''), /empty/);
   await bad(upload('fake.pdf', 'not a pdf'), /could not open this PDF/);
+  await bad(upload('broken.json', '{oops'), /not valid JSON/);
+  await bad(upload('broken.eml', 'not an email'), /saved \.eml email/);
   await bad(app.request('/api/extract', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), /Choose a file|form upload/);
   assert.equal(storage.count().nodes, 0, 'extracting stores nothing');
 });

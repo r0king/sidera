@@ -121,7 +121,7 @@ export interface AiApi {
   /**
    * Turns an uploaded file into text. The body is multipart/form-data with one field, "file".
    * Nothing is stored or sent to the AI: the page shows the text, and ingests it with POST /api/ingest
-   * (passing the same filename). PDF, Word (.docx, .doc), web pages, plain text and Markdown.
+   * (passing the same filename). PDF, Word (.docx, .doc), web pages, CSV/TSV, JSON/JSONL, emails (.eml), plain text and Markdown.
    */
   'POST /api/extract': { body: 'multipart/form-data with a "file" field'; response: ExtractedFile };
   /** The file types the readers accept, lower case with the dot, e.g. [".docx", ".md", ".pdf"]. */

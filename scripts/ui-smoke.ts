@@ -703,11 +703,17 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
   }
   if (key === 'GET /privacy') return { body: { aiSeesAll: state.aiSeesAll, hiddenFromAi: 2 } };
   if (key === 'PUT /privacy') { state.aiSeesAll = (body as { aiSeesAll: boolean }).aiSeesAll; return { body: { aiSeesAll: state.aiSeesAll, hiddenFromAi: 2 } }; }
-  if (key === 'GET /ingest/formats') return { body: { extensions: ['.doc', '.docx', '.htm', '.html', '.markdown', '.md', '.pdf', '.txt'] } };
+  if (key === 'GET /ingest/formats') return { body: { extensions: ['.csv', '.doc', '.docx', '.eml', '.htm', '.html', '.json', '.jsonl', '.markdown', '.md', '.pdf', '.tsv', '.txt'] } };
   if (key === 'POST /extract') {
     state.extracted += 1;
+    const nameMatch = /filename="([^"]+)"/.exec(rawBody);
+    const filename = nameMatch?.[1] || 'review.pdf';
+    if (filename.endsWith('.csv')) {
+      const text = '| Day | Km |\n| --- | --- |\n| Sat | 14 |';
+      return { body: { filename, text, chars: text.length, reader: 'CSV table' } };
+    }
     const text = 'Quarterly review\n\nRevenue grew 12 percent.';
-    return { body: { filename: 'review.pdf', text, chars: text.length, reader: 'PDF' } };
+    return { body: { filename, text, chars: text.length, reader: 'PDF' } };
   }
   if (key === 'POST /ingest') {
     state.ingested = true;
@@ -2258,10 +2264,17 @@ async function main() {
         await pg.locator('[data-testid="file-input"]').setInputFiles({ name: 'week.md', mimeType: 'text/markdown', buffer: Buffer.from('# Week\n\nSlept badly twice.\nRan 5k.') });
         await psee('[data-testid="attached"]', 'the attached file chip');
         await pshot('ingest-sheet-file');
+        const extractedCount = () => state.extracted;
+        // a CSV goes to the server to be turned into a Markdown table in the box
+        await pg.locator('[data-testid="file-input"]').setInputFiles({ name: 'runs.csv', mimeType: 'text/csv', buffer: Buffer.from('Day,Km\nSat,14\n') });
+        await pg.waitForFunction("(document.querySelector('[data-testid=\"ingest-input\"]')?.value ?? '').includes('| Sat | 14 |')", undefined, { timeout: 5000 });
+        if (extractedCount() !== 1) throw new Error('the CSV was not sent to /api/extract');
+        const csvChip = await pg.locator('[data-testid="attached"]').innerText();
+        if (!csvChip.includes('runs.csv')) throw new Error(`the chip does not name the CSV: ${csvChip}`);
         // a PDF goes to the server to be turned into text, and that text lands in the box
         await pg.locator('[data-testid="file-input"]').setInputFiles({ name: 'review.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 stand-in') });
         await pg.waitForFunction("(document.querySelector('[data-testid=\"ingest-input\"]')?.value ?? '').includes('Revenue grew 12 percent')", undefined, { timeout: 5000 });
-        if (state.extracted !== 1) throw new Error('the PDF was not sent to /api/extract');
+        if (extractedCount() !== 2) throw new Error('the PDF was not sent to /api/extract');
         const chip = await pg.locator('[data-testid="attached"]').innerText();
         if (!chip.includes('review.pdf')) throw new Error(`the chip does not name the PDF: ${chip}`);
         await pshot('ingest-sheet-pdf');

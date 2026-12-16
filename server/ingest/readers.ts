@@ -47,6 +47,11 @@ registerReader({
   name: 'Web page', extensions: ['.html', '.htm'],
   readBytes: async (b) => (await import('./documents.ts')).htmlToText(new TextDecoder('utf-8').decode(b)),
 });
+registerReader({ name: 'CSV table', extensions: ['.csv'], readBytes: async (b) => (await import('./formats.ts')).readCsv(b) });
+registerReader({ name: 'TSV table', extensions: ['.tsv'], readBytes: async (b) => (await import('./formats.ts')).readTsv(b) });
+registerReader({ name: 'JSON notes', extensions: ['.json'], readBytes: async (b) => (await import('./formats.ts')).readJson(b) });
+registerReader({ name: 'JSONL notes', extensions: ['.jsonl'], readBytes: async (b) => (await import('./formats.ts')).readJsonl(b) });
+registerReader({ name: 'Email', extensions: ['.eml'], readBytes: async (b) => (await import('./formats.ts')).readEml(b) });
 
 function findReader(name: string): { reader: Reader; ext: string } {
   const ext = extname(name).toLowerCase();

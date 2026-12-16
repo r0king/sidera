@@ -1,4 +1,4 @@
-// The "+" sheet: paste text or pick a file (PDF, Word, text, Markdown) and send it to be read. A short line goes to quick capture.
+// The "+" sheet: paste text or pick a file and send it to be read. A short line goes to quick capture.
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, isCode, markOffline } from '../api.ts';
 import { goView, proposalChanged } from '../actions.ts';
