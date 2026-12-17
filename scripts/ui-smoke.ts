@@ -13,7 +13,7 @@ import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import type { Page, Route } from 'playwright-core';
 import type {
-  AiProfile, AiProfileView, AppliedChange, CheckinRun, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest, ExportFormatInfo,
+  AiProfile, AiProfileView, AppliedChange, CheckinRun, EmbedPreset, EmbedProviderInfo, EmbedSettings, EmbedSettingsView, PushDevice, ScheduleSettings, ScheduleView, AiSettings, AiSettingsView, ApplyResult, AskEvent, Change, ChatMessage, ChatThread, Citation, Digest, ExportFormatInfo,
   GraphLink, GraphNode, LinkView, LogEntry, MemoryNote, Meta, NodeDetail, NodeRef, OnThisDay, OnThisDayGroup, Op, DueList, PathResult, Proposal, ProposalItem, ProposalSummary, StaleList, StaleSnooze, StaleThing, DuplicateList, DuplicatePair, DuplicateGroup, DuplicateDismissal,
   SearchHit, Series, Source, SourceSummary, StarterQuestions, Status, Subgraph, TimelineEntry,
 } from '../shared/types.ts';
@@ -348,7 +348,24 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { offline: false, exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, holdReading: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { offline: false, exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, holdReading: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, embed: { provider: 'local', model: 'Xenova/all-MiniLM-L6-v2', dims: 384 } as EmbedSettings, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const EMBED_PROVIDERS: EmbedProviderInfo[] = [
+  { name: 'local', label: 'Local model (this machine)', hint: 'Runs privately on this machine with no network or API key.', needsBaseURL: false, needsModel: true, keyRequired: false },
+  { name: 'openai-compatible', label: 'OpenAI-compatible endpoint', hint: 'Any /v1/embeddings server: OpenAI, Ollama, LM Studio, or a gateway.', needsBaseURL: true, needsModel: true, keyRequired: false },
+  { name: 'hash', label: 'Test hash (offline, no meaning)', hint: 'Instant word-hash stand-in for tests; does not match by meaning.', needsBaseURL: false, needsModel: false, keyRequired: false },
+];
+const EMBED_PRESETS: EmbedPreset[] = [
+  { name: 'local', label: 'Local model (all-MiniLM-L6-v2, 384 dims)', config: { provider: 'local', model: 'Xenova/all-MiniLM-L6-v2', dims: 384 } },
+  { name: 'ollama', label: 'Ollama (nomic-embed-text, 768 dims)', config: { provider: 'openai-compatible', model: 'nomic-embed-text', dims: 768, baseURL: 'http://localhost:11434/v1' } },
+];
+function embedSettingsView(): EmbedSettingsView {
+  return {
+    ...state.embed,
+    hasKey: !!state.embed.keyEnv && state.keys.has(state.embed.keyEnv),
+    providers: EMBED_PROVIDERS,
+    presets: EMBED_PRESETS,
+  };
+}
 function mockSettings(): AiSettings {
   return {
     profiles: SETTINGS_PROFILES.map(({ hasKey: _h, lastTest: _l, ...p }) => p),
@@ -679,6 +696,17 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
   }
   if (seg[0] === 'ai' && seg[1] === 'profiles' && seg[3] === 'test') return { body: { ok: true, message: 'Replied and called the test tool.' } };
   if (key === 'GET /ai/presets') return { body: PRESETS };
+  if (key === 'GET /embed/settings') return { body: embedSettingsView() };
+  if (key === 'PUT /embed/settings') {
+    state.embed = body as EmbedSettings;
+    return { body: embedSettingsView() };
+  }
+  if (key === 'POST /embed/test') {
+    const b = (body ?? {}) as Partial<EmbedSettings>;
+    const dims = b.dims ?? state.embed.dims;
+    const model = b.model || state.embed.model || b.provider || state.embed.provider;
+    return { body: { ok: true, message: `Connected. ${model} returned a ${dims}-number vector.` } };
+  }
   if (seg[0] === 'auth') {
     const st = () => ({ enabled: state.auth.enabled, authed: state.auth.authed, sessionDays: 30, minPassword: 10 });
     const b = (body ?? {}) as Record<string, string>;
@@ -2000,6 +2028,16 @@ async function main() {
         if (value !== '') throw new Error('a key field was pre-filled');
         await page.getByRole('button', { name: 'Test' }).first().click();
         await see('.profile .state.ok', 'the test result');
+        await see('[data-testid="embed-settings"]', 'Meaning search settings');
+        await page.locator('[data-testid="embed-preset"]').selectOption('ollama');
+        await see('[data-testid="embed-baseurl"]', 'Base URL field for OpenAI-compatible embeddings');
+        await page.locator('[data-testid="embed-test"]').click();
+        await see('[data-testid="embed-test-result"].ok', 'the embedding test result');
+        await page.locator('[data-testid="embed-save"]').click();
+        await see('[data-testid="embed-save"][disabled]:has-text("Save search")', 'Save search finished saving Ollama');
+        await page.locator('[data-testid="embed-preset"]').selectOption('local');
+        await page.locator('[data-testid="embed-save"]').click();
+        await see('[data-testid="embed-save"][disabled]:has-text("Save search")', 'Save search finished saving local');
         await see('[data-testid="export-open"]', 'Export everything in Settings');
         await page.waitForTimeout(300);
       });

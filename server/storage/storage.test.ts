@@ -1007,3 +1007,27 @@ test('moving a node into a group (new link, old link removed) is one change, and
     assert.deepEqual((await s.meta()).groups, []);
   });
 });
+
+test('changing embedding vector size resets mismatched vectors on reopen and via resetVectors', async () => {
+  const { getSettings, saveSettings } = await import('../config.ts');
+  await withStorage(async (box) => {
+    const s = box.storage;
+    const r = await apply(s, [{ op: 'createNode', tempId: 'tmp:a', title: 'Morning walk', kind: 'habit', notes: 'Around the park' }]);
+    const id = r.idMap['tmp:a'];
+    assert.equal((await s.nodeVectors!([id])).get(id)!.length, 384);
+
+    // Runtime reset to 16 dimensions clears old vectors and lets new writes index at 16.
+    saveSettings({ embed: { ...getSettings().embed, dims: 16 } });
+    await s.resetVectors!(16);
+    assert.equal((await s.nodeVectors!([id])).size, 0);
+    await apply(s, [{ op: 'updateNode', id, patch: { notes: 'Around the park daily' } }]);
+    assert.equal((await s.nodeVectors!([id])).get(id)!.length, 16);
+
+    // Reopening with another dimension (e.g. edited settings.json while stopped) also recovers cleanly.
+    saveSettings({ embed: { ...getSettings().embed, dims: 8 } });
+    const s2 = await box.reopen();
+    assert.equal((await s2.nodeVectors!([id])).size, 0);
+    await apply(s2, [{ op: 'createNode', tempId: 'tmp:b', title: 'Evening stretch', kind: 'habit' }]);
+    assert.equal((await s2.search('Evening stretch')).length >= 1, true);
+  });
+});

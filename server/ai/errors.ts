@@ -22,10 +22,13 @@ export const notFound = (message: string) => new AiError('not_found', 404, messa
 function knownSecrets(): string[] {
   const out: string[] = [];
   try {
-    for (const p of getSettings().ai.profiles) {
+    const s = getSettings();
+    for (const p of s.ai.profiles) {
       const k = getKey(p.keyEnv);
       if (k && k.length >= 6) out.push(k);
     }
+    const ek = getKey(s.embed.keyEnv);
+    if (ek && ek.length >= 6) out.push(ek);
   } catch { /* settings unreadable: the pattern scrub below still applies */ }
   return out;
 }

@@ -59,7 +59,7 @@ Then open `http://<your-machine>.<your-tailnet>.ts.net:4680` (or `http://<your-m
 
 Set up in Settings, or in `settings.json`. A profile is a provider, an API style, a model, and the name of the key variable in `.env`. The built-in providers cover Anthropic Messages, OpenAI Responses, OpenAI Chat Completions, and any OpenAI-compatible endpoint such as OpenRouter, Ollama or LM Studio. Each job (reading text, answering, quick capture, the weekly summary) can use a different profile.
 
-Only the text needed for a request is sent to the provider you chose. With a local model server nothing leaves this machine. Search runs locally.
+Only the text needed for a request is sent to the provider you chose. With a local model server nothing leaves this machine. Meaning search runs locally by default, and can also use an OpenAI-compatible embeddings endpoint under Settings > Meaning search.
 
 ## Private things
 
@@ -164,7 +164,7 @@ Each of these is one module with a fixed interface:
 | An AI tool | The registry in `server/ai/tools/` |
 | A file type for ingest | `server/ingest/readers.ts` |
 | An export format | `registerExporter` in `server/export.ts` |
-| An embedding model | `server/embed/index.ts` |
+| An embedding provider | `registerEmbedder` in `server/embed/index.ts` |
 | Another database engine | Implement `Storage` from `server/storage/types.ts` |
 | A view | `web/src/views/`, reading from the same API |
 

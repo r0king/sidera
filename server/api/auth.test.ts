@@ -161,7 +161,7 @@ test('tokens: made by the person, shown once, stored only as a hash, scoped, and
   assert.match((await json<ApiError>(denied)).error, /only read/);
   // write token: may change the graph, never who can read it or what runs
   assert.notEqual((await call('/api/changes', { body: { summary: 's', ops: [] }, token: write.token })).status, 403);
-  for (const [method, path] of [['PUT', '/api/privacy'], ['PUT', '/api/ai/keys'], ['PUT', '/api/schedule'], ['GET', '/api/auth/tokens'], ['PUT', '/api/auth/password']] as const) {
+  for (const [method, path] of [['PUT', '/api/privacy'], ['PUT', '/api/ai/keys'], ['GET', '/api/embed/settings'], ['PUT', '/api/embed/settings'], ['PUT', '/api/schedule'], ['GET', '/api/auth/tokens'], ['PUT', '/api/auth/password']] as const) {
     const r = await call(path, { method, body: method === 'GET' ? undefined : {}, token: write.token });
     assert.equal(r.status, 403, `${method} ${path}`);
   }

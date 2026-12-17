@@ -645,6 +645,42 @@ export interface AiSettingsView {
   limits: AiSettings['limits'];
 }
 
+// ---------------------------------------------------------------- embeddings
+
+export interface EmbedSettings {
+  /** 'local' | 'hash' | 'openai-compatible', or any provider registered in server/embed/index.ts. */
+  provider: string;
+  model: string;
+  dims: number;
+  /** Only for HTTP endpoints such as openai-compatible (for example http://localhost:11434/v1). */
+  baseURL?: string;
+  /** Name of the variable in .env that holds the key. Optional for local servers. */
+  keyEnv?: string;
+  /** Extra options passed through to the provider, e.g. { dimensions: 384 }. */
+  options?: Record<string, unknown>;
+}
+
+export interface EmbedProviderInfo {
+  name: string;
+  label: string;
+  hint: string;
+  needsBaseURL: boolean;
+  needsModel: boolean;
+  keyRequired: boolean;
+}
+
+export interface EmbedPreset {
+  name: string;
+  label: string;
+  config: EmbedSettings;
+}
+
+export interface EmbedSettingsView extends EmbedSettings {
+  hasKey: boolean;
+  providers: EmbedProviderInfo[];
+  presets: EmbedPreset[];
+}
+
 // ---------------------------------------------------------------- tracking
 
 export interface Series {

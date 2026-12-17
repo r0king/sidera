@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AiSettings, MemoryNote, PrivacySettings, ScheduleSettings } from '../shared/types.ts';
+import type { AiSettings, EmbedSettings, MemoryNote, PrivacySettings, ScheduleSettings } from '../shared/types.ts';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -26,12 +26,7 @@ export interface Settings {
   /** Seeded as area nodes the first time the database is created. Editing this later does not rename existing areas. */
   areas: string[];
   storage: { engine: 'grafeo' };
-  embed: {
-    /** 'local' runs a small model on this machine. 'hash' is a meaningless but instant stand-in for tests. */
-    provider: 'local' | 'hash';
-    model: string;
-    dims: number;
-  };
+  embed: EmbedSettings;
   backup: {
     /** Null means <data>/backups. Point it at a synced folder to keep a copy off this disk. */
     dir: string | null;
@@ -99,7 +94,7 @@ export function getSettings(): Settings {
     if (process.env.SIDERA_EMBED === 'hash') cached.embed.provider = 'hash';
     writeSettingsFile(cached);
   }
-  if (process.env.SIDERA_EMBED === 'hash' || process.env.SIDERA_EMBED === 'local') {
+  if (process.env.SIDERA_EMBED) {
     cached = { ...cached, embed: { ...cached.embed, provider: process.env.SIDERA_EMBED } };
   }
   if (process.env.SIDERA_PORT) cached = { ...cached, port: Number(process.env.SIDERA_PORT) };

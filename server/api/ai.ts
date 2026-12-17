@@ -2,9 +2,10 @@
 // Every route in AiApi (shared/api.ts) is here. No route ever returns a key.
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import type { AiApiStyle, AiProfile, AiProfileView, AiSettings, AiSettingsView, ExtractedFile, Op } from '../../shared/types.ts';
+import type { AiApiStyle, AiProfile, AiProfileView, AiSettings, AiSettingsView, EmbedSettings, EmbedSettingsView, ExtractedFile, Op } from '../../shared/types.ts';
 import { getKey, getSettings, saveSettings, setKey } from '../config.ts';
 import type { AppContext } from '../context.ts';
+import { embedPresets, listEmbedderInfo, testEmbedder } from '../embed/index.ts';
 import { deleteThread, getThread, listThreads, startAsk } from '../ai/ask.ts';
 import { SSE_HEADERS } from '../ai/chat.ts';
 import { getTalkStarters, refreshTalkStarters } from '../ai/starters.ts';
@@ -41,6 +42,51 @@ function view(): AiSettingsView {
   const ai = getSettings().ai;
   const profiles: AiProfileView[] = ai.profiles.map((p) => ({ ...p, hasKey: !!getKey(p.keyEnv), lastTest: lastTest(p.name) }));
   return { profiles, use: ai.use, limits: ai.limits };
+}
+
+function embedView(): EmbedSettingsView {
+  const embed = getSettings().embed;
+  return {
+    ...embed,
+    hasKey: !!getKey(embed.keyEnv),
+    providers: listEmbedderInfo(),
+    presets: embedPresets,
+  };
+}
+
+function parseEmbedSettings(b: Record<string, unknown>): EmbedSettings {
+  const providers = listEmbedderInfo();
+  const provider = typeof b.provider === 'string' ? b.provider.trim() : '';
+  const info = providers.find((p) => p.name === provider);
+  if (!info) {
+    throw invalid(`Unknown embedding provider "${provider}". Known: ${providers.map((p) => p.name).join(', ')}.`);
+  }
+  const model = typeof b.model === 'string' ? b.model.trim() : '';
+  if (info.needsModel && !model) throw invalid(`The "${provider}" embedding provider needs a model name.`);
+  const dims = posInt(b.dims, 0, 'dims', 16_384);
+  if (!dims) throw invalid('dims must be a whole number between 1 and 16384.');
+  const out: EmbedSettings = { provider, model, dims };
+  if (typeof b.baseURL === 'string' && b.baseURL.trim()) {
+    const url = b.baseURL.trim();
+    if (!/^https?:\/\//i.test(url)) throw invalid('The embedding base URL must start with http:// or https://.');
+    out.baseURL = url;
+  } else if (info.needsBaseURL) {
+    throw invalid(`The "${provider}" embedding provider needs a base URL, for example http://localhost:11434/v1.`);
+  }
+  if (typeof b.keyEnv === 'string' && b.keyEnv.trim()) {
+    const keyEnv = b.keyEnv.trim();
+    if (!/^[A-Z][A-Z0-9_]{2,63}$/.test(keyEnv)) {
+      throw invalid('Key names must be UPPER_SNAKE_CASE, for example OPENAI_API_KEY.');
+    }
+    out.keyEnv = keyEnv;
+  }
+  if (b.options !== undefined && b.options !== null) {
+    if (typeof b.options !== 'object' || Array.isArray(b.options)) throw invalid('options must be a JSON object.');
+    if (Object.keys(b.options as Record<string, unknown>).length) {
+      out.options = b.options as Record<string, unknown>;
+    }
+  }
+  return out;
 }
 
 function posInt(v: unknown, fallback: number, name: string, max: number): number {
@@ -122,7 +168,8 @@ export function aiRoutes(ctx: AppContext): Hono {
     const value = typeof b.value === 'string' ? b.value : '';
     if (!keyEnv) throw invalid('keyEnv is required.');
     // Only names a profile uses, or names that look like keys, so this cannot overwrite PATH and the like.
-    const used = getSettings().ai.profiles.some((p) => p.keyEnv === keyEnv);
+    const s = getSettings();
+    const used = s.ai.profiles.some((p) => p.keyEnv === keyEnv) || s.embed.keyEnv === keyEnv;
     if (!used && !/(KEY|TOKEN|SECRET)$/.test(keyEnv)) throw invalid('That name is not used by any profile and does not look like a key name (it should end in _KEY, _TOKEN or _SECRET).');
     try { setKey(keyEnv, value); } catch (e) { throw invalid((e as Error).message); }
     return c.json({ ok: true as const });
@@ -135,6 +182,32 @@ export function aiRoutes(ctx: AppContext): Hono {
   });
 
   app.get('/api/ai/presets', (c) => c.json(presets));
+
+  // ---- embedding settings
+  app.get('/api/embed/settings', (c) => c.json(embedView()));
+
+  app.put('/api/embed/settings', async (c) => {
+    const prev = getSettings().embed;
+    const embed = parseEmbedSettings(await body(c));
+    saveSettings({ embed });
+    if (prev.provider !== embed.provider || prev.model !== embed.model || prev.dims !== embed.dims) {
+      await storage.resetVectors?.(embed.dims);
+    }
+    return c.json(embedView());
+  });
+
+  app.post('/api/embed/test', async (c) => {
+    let raw: Record<string, unknown> | null = null;
+    const text = await c.req.text();
+    if (text.trim()) {
+      let v: unknown;
+      try { v = JSON.parse(text); } catch { throw invalid('The request body must be JSON.'); }
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw invalid('The request body must be a JSON object.');
+      raw = v as Record<string, unknown>;
+    }
+    const cfg = raw && Object.keys(raw).length ? parseEmbedSettings(raw) : getSettings().embed;
+    return c.json(await testEmbedder(cfg));
+  });
 
   // ---- ingest and capture
   app.get('/api/ingest/formats', (c) => c.json({ extensions: supportedExtensions() }));

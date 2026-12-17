@@ -389,3 +389,51 @@ test('privacy: "Claude sees everything" lifts the marks for the AI and puts them
   await put(false);
   assert.equal(canSee('ai', node), false, 'turning it off restores the mark');
 });
+
+test('embed settings: GET, PUT validation, key storage, and test endpoint', async () => {
+  const { resetSettingsCache } = await import('../config.ts');
+  const prevEmbed = process.env.SIDERA_EMBED;
+  delete process.env.SIDERA_EMBED;
+  resetSettingsCache();
+  try {
+    const initial = await (await app.request('/api/embed/settings')).json() as any;
+    assert.ok(initial.providers.some((p: any) => p.name === 'openai-compatible'));
+    assert.ok(initial.presets.some((p: any) => p.name === 'ollama'));
+
+    assert.equal((await put('/api/embed/settings', { provider: 'nope', model: 'm', dims: 4 })).status, 400);
+    assert.equal((await put('/api/embed/settings', { provider: 'openai-compatible', model: 'm', dims: 4 })).status, 400);
+    assert.equal((await put('/api/embed/settings', { provider: 'openai-compatible', model: '', dims: 4, baseURL: 'http://localhost:11434/v1' })).status, 400);
+    assert.equal((await put('/api/embed/settings', { provider: 'openai-compatible', model: 'm', dims: 0, baseURL: 'http://localhost:11434/v1' })).status, 400);
+    assert.equal((await put('/api/embed/settings', { provider: 'openai-compatible', model: 'm', dims: 4, baseURL: 'ftp://bad' })).status, 400);
+
+    const saved = await put('/api/embed/settings', {
+      provider: 'openai-compatible',
+      model: 'text-embedding-3-small',
+      dims: 384,
+      baseURL: 'https://api.openai.com/v1',
+      keyEnv: 'EMBED_CUSTOM_AUTH',
+      options: { dimensions: 384 },
+    });
+    assert.equal(saved.status, 200);
+    const savedBody = await saved.json() as any;
+    assert.equal(savedBody.provider, 'openai-compatible');
+    assert.equal(savedBody.hasKey, false);
+
+    // A key name used by embed settings is accepted by /api/ai/keys even without _KEY suffix
+    const k = await put('/api/ai/keys', { keyEnv: 'EMBED_CUSTOM_AUTH', value: SECRET });
+    assert.equal(k.status, 200);
+    const after = await (await app.request('/api/embed/settings')).text();
+    assert.ok(!after.includes(SECRET));
+    assert.equal(JSON.parse(after).hasKey, true);
+
+    const tested = await post('/api/embed/test', { provider: 'hash', model: '', dims: 8 });
+    assert.equal(tested.status, 200);
+    assert.equal(((await tested.json()) as { ok: boolean }).ok, true);
+
+    await put('/api/ai/keys', { keyEnv: 'EMBED_CUSTOM_AUTH', value: '' });
+  } finally {
+    if (prevEmbed === undefined) delete process.env.SIDERA_EMBED;
+    else process.env.SIDERA_EMBED = prevEmbed;
+    resetSettingsCache();
+  }
+});

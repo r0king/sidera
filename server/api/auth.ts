@@ -19,7 +19,7 @@ export function principalOf(c: Context): Principal | null {
 }
 
 /** A token never reaches these, whatever its scope: they change who can read the graph or what runs on a schedule. */
-const SESSION_ONLY = ['/api/ai/keys', '/api/ai/settings', '/api/privacy', '/api/schedule', '/api/push', '/api/auth'];
+const SESSION_ONLY = ['/api/ai/keys', '/api/ai/settings', '/api/embed', '/api/privacy', '/api/schedule', '/api/push', '/api/auth'];
 
 const unauthorized = (c: Context) =>
   c.json<ApiError>({ error: 'Sign in to use Sidera.', code: 'unauthorized' }, 401, { 'www-authenticate': 'Bearer realm="sidera"' });

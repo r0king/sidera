@@ -92,4 +92,6 @@ export interface Storage {
   // ---- safety ------------------------------------------------------------
   /** Engine backup plus a plain-text export of everything, into a dated folder. Prunes folders older than the keep window. */
   backup(): Promise<{ dir: string; files: string[] }>;
+  /** Clears stored meaning vectors and rebuilds vector indexes for `dims` after an embedding change. */
+  resetVectors?(dims: number): Promise<void>;
 }

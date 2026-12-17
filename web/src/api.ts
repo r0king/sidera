@@ -1,6 +1,6 @@
 // The only place the page talks to the server. Typed from the contract in shared/api.ts.
 import type { AiApi, AuthApi, GraphApi, PrivacyApi, ScheduleApi } from '../../shared/api.ts';
-import type { AiProfile, AiSettings, ApiError, AskEvent, ChatMode, ChatThread, CheckinRun, MemoryNote, Op, ScheduleSettings, StarterQuestions } from '../../shared/types.ts';
+import type { AiProfile, AiSettings, ApiError, AskEvent, ChatMode, ChatThread, CheckinRun, EmbedSettings, MemoryNote, Op, ScheduleSettings, StarterQuestions } from '../../shared/types.ts';
 
 type Routes = GraphApi & AiApi & ScheduleApi & PrivacyApi & AuthApi;
 type Res<K extends keyof Routes> = Routes[K] extends { response: infer R } ? R : never;
@@ -185,6 +185,9 @@ export const api = {
   saveKey: (keyEnv: string, value: string) => request<Res<'PUT /api/ai/keys'>>('PUT', '/api/ai/keys', { keyEnv, value }),
   testProfile: (name: string) => request<Res<'POST /api/ai/profiles/:name/test'>>('POST', `/api/ai/profiles/${enc(name)}/test`),
   presets: (): Promise<AiProfile[]> => get<'GET /api/ai/presets'>('/api/ai/presets'),
+  embedSettings: () => get<'GET /api/embed/settings'>('/api/embed/settings'),
+  saveEmbedSettings: (s: EmbedSettings) => request<Res<'PUT /api/embed/settings'>>('PUT', '/api/embed/settings', s),
+  testEmbedder: (s?: Partial<EmbedSettings>) => request<Res<'POST /api/embed/test'>>('POST', '/api/embed/test', s ?? {}),
   /** Turns a document, table, JSON or email file into text. Nothing is stored. */
   extract: (file: File) => upload<Res<'POST /api/extract'>>('/api/extract', file),
   ingest: (body: Body<'POST /api/ingest'>) => request<Res<'POST /api/ingest'>>('POST', '/api/ingest', body),

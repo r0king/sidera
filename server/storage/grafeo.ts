@@ -73,14 +73,25 @@ export class GrafeoStorage implements Storage {
   private db!: Db;
   private dbx!: Tx;
   private root = new GraphState();
-  private embedder: Embedder;
+  private fixedEmbedder?: Embedder;
+  private cachedEmbedder: { key: string; embedder: Embedder } | null = null;
   private tail: Promise<unknown> = Promise.resolve();
   private seq = 0;
   private lastTs = 0;
   private opened = false;
 
   constructor(embedder?: Embedder) {
-    this.embedder = embedder ?? createEmbedder();
+    this.fixedEmbedder = embedder;
+  }
+
+  private getEmbedder(): Embedder {
+    if (this.fixedEmbedder) return this.fixedEmbedder;
+    const cfg = getSettings().embed;
+    const key = JSON.stringify(cfg);
+    if (!this.cachedEmbedder || this.cachedEmbedder.key !== key) {
+      this.cachedEmbedder = { key, embedder: createEmbedder() };
+    }
+    return this.cachedEmbedder.embedder;
   }
 
   // ================================================================ lifecycle
@@ -109,7 +120,15 @@ export class GrafeoStorage implements Storage {
       try { await this.db.textSearch(label, prop, 'probe', 1); } catch { await this.db.createTextIndex(label, prop); }
     }
     for (const label of ['Thing', 'Entry'] as const) {
-      try { await this.db.vectorSearch(label, 'embedding', probe, 1); } catch { await this.db.createVectorIndex(label, 'embedding', dims, 'cosine'); }
+      try {
+        await this.db.vectorSearch(label, 'embedding', probe, 1);
+      } catch (e) {
+        if (/dimension|expects \d+/i.test(String(e))) {
+          await this.db.dropVectorIndex(label, 'embedding').catch(() => {});
+          await this.dbx.execute(`MATCH (n:${label}) WHERE n.embedding IS NOT NULL REMOVE n.embedding`);
+        }
+        await this.db.createVectorIndex(label, 'embedding', dims, 'cosine');
+      }
     }
 
     await this.loadRoot();
@@ -495,7 +514,7 @@ export class GrafeoStorage implements Storage {
 
     if (mode !== 'keyword') {
       let qv: number[] | null = null;
-      try { qv = (await this.embedder.embed([q]))[0]; } catch (e) { console.warn('Meaning search skipped:', engineMessage(e)); }
+      try { qv = (await this.getEmbedder().embed([q]))[0]; } catch (e) { console.warn('Meaning search skipped:', engineMessage(e)); }
       if (qv) {
         for (const label of ['Thing', 'Entry'] as const) {
           let hits: number[][] = [];
@@ -770,7 +789,7 @@ export class GrafeoStorage implements Storage {
     if (items.length === 0) return;
     let vectors: number[][];
     try {
-      vectors = await this.embedder.embed(items.map((i) => i.text));
+      vectors = await this.getEmbedder().embed(items.map((i) => i.text));
     } catch (e) {
       // The change is still saved. Those items are found by keyword until they are edited.
       console.warn('Could not compute meaning vectors; saving without them:', engineMessage(e));
@@ -779,6 +798,18 @@ export class GrafeoStorage implements Storage {
     for (let i = 0; i < items.length; i++) {
       await ctx.tx.execute(`MATCH (n:${items[i].label} {id: $id}) SET n.embedding = $e`, { id: items[i].id, e: vectors[i] });
     }
+  }
+
+  resetVectors(dims: number): Promise<void> {
+    if (!this.opened) return Promise.resolve();
+    return this.enqueue(async () => {
+      for (const label of ['Thing', 'Entry'] as const) {
+        await this.db.dropVectorIndex(label, 'embedding').catch(() => {});
+        await this.dbx.execute(`MATCH (n:${label}) WHERE n.embedding IS NOT NULL REMOVE n.embedding`);
+        await this.db.createVectorIndex(label, 'embedding', dims, 'cosine');
+      }
+      this.cachedEmbedder = null;
+    });
   }
 
   // ================================================================ documents

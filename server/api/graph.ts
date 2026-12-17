@@ -3,12 +3,14 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { Actor, Change, Op, Status } from '../../shared/types.ts';
+import { getSettings } from '../config.ts';
 import type { AppContext } from '../context.ts';
 import { onThisDay } from '../onthisday.ts';
 import { dueThings } from '../due.ts';
 import { buildExport, exportFile, getExporter, listExporters } from '../export.ts';
 import { dismissGroup, dismissPair, likelyDuplicates, undismissGroup, undismissPair } from '../duplicates.ts';
 import { createMeaningIndex } from '../duplicates-meaning.ts';
+import type { MeaningIndex } from '../duplicates-meaning.ts';
 import { createEmbedder } from '../embed/index.ts';
 import type { Embedder } from '../embed/index.ts';
 import { snooze, staleThings, unsnooze } from '../stale.ts';
@@ -66,8 +68,18 @@ const ACTOR = ['user', 'ai', 'setup'];
 export function graphRoutes(ctx: AppContext): Hono {
   const { storage } = ctx;
   const app = new Hono();
+  let embedderKey = '';
   let embedder: Embedder | undefined = ctx.embedder;
-  const meaningIndex = createMeaningIndex(() => (embedder ??= createEmbedder()), { stored: storage.nodeVectors?.bind(storage) });
+  let meaningIndex: MeaningIndex | undefined;
+  const getMeaningIndex = () => {
+    const nextKey = ctx.embedder ? 'fixed' : JSON.stringify(getSettings().embed);
+    if (!meaningIndex || (!ctx.embedder && nextKey !== embedderKey)) {
+      embedderKey = nextKey;
+      embedder = ctx.embedder ?? createEmbedder();
+      meaningIndex = createMeaningIndex(() => embedder!, { stored: storage.nodeVectors?.bind(storage) });
+    }
+    return meaningIndex;
+  };
 
   app.get('/api/overview', async (c) => c.json(await storage.overview({ limit: intParam(c, 'limit', 0, 2000) })));
 
@@ -142,7 +154,7 @@ export function graphRoutes(ctx: AppContext): Hono {
     return c.json({ ok: true as const });
   });
 
-  app.get('/api/duplicates', async (c) => c.json(await likelyDuplicates(storage, c.req.query('meaning') === '1' ? { meaning: meaningIndex } : {})));
+  app.get('/api/duplicates', async (c) => c.json(await likelyDuplicates(storage, c.req.query('meaning') === '1' ? { meaning: getMeaningIndex() } : {})));
 
   app.post('/api/duplicates/not-same-group', async (c) => {
     const { ids } = await jsonBody(c);

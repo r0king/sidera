@@ -2,7 +2,7 @@
 // All bodies are JSON. Failures return ApiError (see types.ts) with a 4xx/5xx status.
 // The server listens on 127.0.0.1 only.
 import type {
-  Actor, AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, DueList, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
+  Actor, AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, DueList, EmbedSettings, EmbedSettingsView, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
   Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Status, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView, ExportFormat, ExportFormatInfo,
 } from './types.ts';
@@ -111,6 +111,12 @@ export interface AiApi {
   'POST /api/ai/profiles/:name/test': { response: { ok: boolean; message: string } };
   /** Starting points for the "add profile" form. */
   'GET /api/ai/presets': { response: AiProfile[] };
+
+  'GET /api/embed/settings': { response: EmbedSettingsView };
+  /** Replaces the embedding settings. Keys are written via PUT /api/ai/keys. */
+  'PUT /api/embed/settings': { body: EmbedSettings; response: EmbedSettingsView };
+  /** Embeds one tiny test sentence to check the endpoint, model, key and vector size. */
+  'POST /api/embed/test': { body: Partial<EmbedSettings>; response: { ok: boolean; message: string } };
 
   /**
    * Stores the text as a source and starts reading it in the background.

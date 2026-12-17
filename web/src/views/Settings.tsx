@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { AiApiStyle, AiProfile, AiProfileView, AiSettings, AiSettingsView } from '../../../shared/types.ts';
 import { api, errorMessage } from '../api.ts';
 import { notify } from '../store.ts';
+import { EmbedBox } from '../EmbedBox.tsx';
 import { ExportBox } from '../ExportBox.tsx';
 import { ScheduleEditor } from '../simple/Schedule.tsx';
 import { ErrorBox, Loading, PanelHeader, useAsync } from '../ui.tsx';
@@ -233,6 +234,7 @@ export function Settings({ schedule = true }: { schedule?: boolean }) {
           {schedule && <h3 className="sub">Schedule</h3>}
           {schedule && <ScheduleEditor />}
 
+          <EmbedBox />
           <Backup />
           <ExportBox node={null} />
           {err && (
