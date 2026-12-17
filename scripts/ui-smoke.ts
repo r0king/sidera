@@ -714,7 +714,10 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
           });
         }
       }
-      if (o.op === 'mergeNodes') state.dups.merged[o.removeId] = o.keepId;
+      if (o.op === 'mergeNodes') {
+        state.dups.merged[o.removeId] = o.keepId;
+        rev.push(() => { delete state.dups.merged[o.removeId]; });
+      }
     }
     recomputeHidden(G.nodes);
     const id = `c_x_${++state.changeSeq}`;
@@ -1468,6 +1471,40 @@ async function main() {
         await page.waitForTimeout(900);
         await shot('graph-node-sheet');
         await page.locator('[data-testid="sheet-close"]').click();
+      });
+
+      await step('node-card-merge', async () => {
+        if (!MOCK) return;
+        await tabTo('graph');
+        await page.locator('#map-search').fill('Fail');
+        await see('.picker-list button', 'a search result');
+        await page.locator('.picker-list button').first().click();
+        await see('[data-testid="node-card-merge"]', 'the Merge into another node button on the card');
+        await page.locator('[data-testid="node-card-merge"]').click();
+        const modal = page.locator('.modal[role="dialog"]');
+        await modal.waitFor({ state: 'visible', timeout: 5000 });
+        if (!(await modal.locator('[data-testid="merge-confirm"]').isDisabled())) {
+          throw new Error('Merge button should be disabled before picking a target node');
+        }
+        await modal.locator('input[type="search"]').fill('Emergency');
+        await see('.modal .picker-list button', 'a merge target result');
+        await modal.locator('.picker-list button').first().click();
+        await see('[data-testid="merge-preview"]', 'the merge preview text');
+        await shot('node-card-merge-modal');
+        await modal.locator('[data-testid="merge-confirm"]').click();
+        await page.waitForFunction("!document.querySelector('.modal[role=\"dialog\"]')", undefined, { timeout: 5000 });
+        await page.waitForFunction("document.querySelector('[data-testid=\"node-card\"] h2')?.textContent?.startsWith('Emergency fund')", undefined, { timeout: 5000 });
+        const failId = titleId('Fail-fast loop');
+        const keepId = titleId('Emergency fund');
+        if (state.dups.merged[failId] !== keepId) throw new Error(`expected merge of Fail-fast loop into Emergency fund, got ${JSON.stringify(state.dups.merged)}`);
+        const toast = page.locator('.toast', { hasText: 'Merged "Fail-fast loop" into "Emergency fund".' });
+        await toast.waitFor({ state: 'visible', timeout: 5000 });
+        await toast.getByRole('button', { name: 'Undo' }).click();
+        await page.waitForTimeout(400);
+        if (failId in state.dups.merged) throw new Error('Undo did not revert the merge');
+        await page.locator('[data-testid="sheet-close"]').click();
+        await page.waitForFunction("!document.querySelector('[data-testid=\"node-card\"]')", undefined, { timeout: 4000 });
+        await page.locator('#map-search').fill('');
       });
 
       await step('export-area', async () => {
@@ -2575,6 +2612,22 @@ async function main() {
         const sh = await pg.locator('[data-testid="node-card"]').boundingBox();
         if (!sh || Math.round(sh.y + sh.height) < 843 || sh.width < 389) throw new Error(`the node sheet is not a bottom sheet: ${JSON.stringify(sh)}`);
         await pshot('graph-node-sheet');
+        await bigEnough('[data-testid="node-card-merge"]', 'the Merge button on the phone node card');
+        await noSideways('Phone node sheet with Merge');
+        if (MOCK) {
+          await pg.locator('[data-testid="node-card-merge"]').click();
+          const modal = pg.locator('.modal[role="dialog"]');
+          await modal.waitFor({ state: 'visible', timeout: 5000 });
+          await noSideways('Phone merge dialog');
+          await modal.locator('input[type="search"]').fill('Emergency');
+          await psee('.modal .picker-list button', 'a merge target on phone');
+          await modal.locator('.picker-list button').first().click();
+          await noSideways('Phone merge dialog with target');
+          await bigEnough('[data-testid="merge-confirm"], [data-testid="merge-cancel"]', 'a merge dialog button');
+          await pshot('phone-node-card-merge');
+          await modal.locator('[data-testid="merge-cancel"]').click();
+          await pg.waitForFunction("!document.querySelector('.modal[role=\"dialog\"]')", undefined, { timeout: 4000 });
+        }
         await pg.locator('[data-testid="sheet-close"]').click();
         await pg.waitForFunction("!document.querySelector('[data-testid=\"node-card\"]')", undefined, { timeout: 4000 });
       });

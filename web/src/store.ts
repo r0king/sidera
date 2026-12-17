@@ -131,7 +131,7 @@ export const STATUS_NONE = '__none';
 export type DialogSpec =
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; onConfirm: () => Promise<void> | void }
   | { kind: 'newNode'; linkTo: string | null }
-  | { kind: 'merge'; nodeId: string };
+  | { kind: 'merge'; nodeId: string; title?: string };
 
 export interface Toast {
   id: number;

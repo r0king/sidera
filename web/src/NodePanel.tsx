@@ -216,7 +216,7 @@ function NodePanelFor({ id }: { id: string }) {
         <PathFinder fromId={id} />
         {(n.kind === 'area' || n.kind === 'group') && <ExportBox node={n} />}
         <div className="row">
-          <button type="button" className="btn" onClick={() => setState({ dialog: { kind: 'merge', nodeId: id } })}>
+          <button type="button" className="btn" onClick={() => setState({ dialog: { kind: 'merge', nodeId: id, title: n.title } })}>
             Merge into another node…
           </button>
           <button

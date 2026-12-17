@@ -61,6 +61,14 @@ export function NodeCard({ id, onClose }: { id: string; onClose: () => void }) {
               <button type="button" className="btn" data-testid="open-on-map" onClick={() => openNodeOnMap(n.id)}>
                 Open on the map
               </button>
+              <button
+                type="button"
+                className="btn"
+                data-testid="node-card-merge"
+                onClick={() => setState({ dialog: { kind: 'merge', nodeId: n.id, title: n.title } })}
+              >
+                Merge into another node…
+              </button>
             </div>
             {err && (
               <div className="state error" role="alert">

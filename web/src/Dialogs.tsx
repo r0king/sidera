@@ -1,11 +1,12 @@
 // Modal dialogs: confirmation, new node, merge. Esc closes (handled in App's keyboard code).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GraphNode, Op } from '../../shared/types.ts';
-import { errorMessage } from './api.ts';
-import { commit, selectNode } from './actions.ts';
+import { errorMessage, isCode } from './api.ts';
+import { commit, conflictText, selectNode, undoChange } from './actions.ts';
+import { buildMergeChange, postMergePatch, resolveMergeTitle } from './merge.ts';
 import { NodePicker } from './NodePicker.tsx';
 import { toLinkType } from './NodePanel.tsx';
-import { graph, setState, useApp } from './store.ts';
+import { getState, graph, notify, setState, useApp } from './store.ts';
 
 function Modal({ title, children }: { title: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -30,7 +31,7 @@ export function Dialogs() {
   if (!dialog) return null;
   if (dialog.kind === 'confirm') return <Confirm {...dialog} />;
   if (dialog.kind === 'newNode') return <NewNode linkTo={dialog.linkTo} />;
-  return <Merge nodeId={dialog.nodeId} />;
+  return <Merge nodeId={dialog.nodeId} title={dialog.title} />;
 }
 
 function Confirm(p: { title: string; body: string; confirmLabel: string; danger?: boolean; onConfirm: () => Promise<void> | void }) {
@@ -166,21 +167,21 @@ function NewNode({ linkTo }: { linkTo: string | null }) {
   );
 }
 
-function Merge({ nodeId }: { nodeId: string }) {
-  const me = graph.nodes.get(nodeId);
+function Merge({ nodeId, title }: { nodeId: string; title?: string }) {
+  const meTitle = resolveMergeTitle(nodeId, title, graph.nodes);
   const [target, setTarget] = useState<GraphNode | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  if (!me) return null;
+  if (meTitle === null) return null;
   return (
-    <Modal title={`Merge "${me.title}" into another node`}>
+    <Modal title={`Merge "${meTitle}" into another node`}>
       <p>
-        Pick the node to keep. Links, log entries and sources of "{me.title}" move onto it, its notes are appended, and "{me.title}" is removed. You can undo this.
+        Pick the node to keep. Links, log entries and sources of "{meTitle}" move onto it, its notes are appended, and "{meTitle}" is removed. You can undo this.
       </p>
       <NodePicker label="Node to keep" placeholder="Search for the node to keep…" exclude={[nodeId]} onPick={setTarget} />
       {target && (
-        <p>
-          Keep <strong>{target.title}</strong> ({target.kind}); remove <strong>{me.title}</strong>.
+        <p data-testid="merge-preview">
+          Keep <strong>{target.title}</strong> ({target.kind}); remove <strong>{meTitle}</strong>.
         </p>
       )}
       {err && (
@@ -189,21 +190,38 @@ function Merge({ nodeId }: { nodeId: string }) {
         </div>
       )}
       <div className="row end">
-        <button type="button" className="btn" onClick={() => setState({ dialog: null })}>
+        <button type="button" className="btn" data-testid="merge-cancel" onClick={() => setState({ dialog: null })}>
           Cancel
         </button>
         <button
           type="button"
           className="btn danger"
+          data-testid="merge-confirm"
           disabled={!target || busy}
           onClick={async () => {
             if (!target) return;
             setBusy(true);
             setErr(null);
             try {
-              await commit(`Merged "${me.title}" into "${target.title}"`, [{ op: 'mergeNodes', keepId: target.id, removeId: nodeId }]);
-              setState({ dialog: null });
-              void selectNode(target.id);
+              const plan = buildMergeChange(nodeId, meTitle, target);
+              const result = await commit(plan.summary, plan.ops);
+              const s = getState();
+              const patch = postMergePatch(s.uiMode, nodeId, target.id, s.selectedId);
+              setState({ dialog: null, ...(patch ?? {}) });
+              if (!patch) void selectNode(target.id);
+              notify(
+                'ok',
+                plan.toast,
+                {
+                  label: 'Undo',
+                  run: () => {
+                    void undoChange(result.change.id).catch((e) =>
+                      notify('error', isCode(e, 'conflict') ? conflictText() : `Could not undo. ${errorMessage(e)}`),
+                    );
+                  },
+                },
+                { changeId: result.change.id },
+              );
             } catch (e) {
               setErr(errorMessage(e));
               setBusy(false);
