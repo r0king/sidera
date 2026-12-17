@@ -348,7 +348,7 @@ function threadMessages(): ChatMessage[] {
   ];
 }
 
-const state = { offline: false, exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, holdReading: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, embed: { provider: 'local', model: 'Xenova/all-MiniLM-L6-v2', dims: 384 } as EmbedSettings, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0 };
+const state = { offline: false, exports: [] as Record<string, string>[], otdDates: [] as string[], dups: { notSame: [] as string[], back: [] as string[], merged: {} as Record<string, string>, groupOff: false }, stale: { snoozed: [] as string[], unsnoozed: [] as string[], closed: {} as Record<string, string> }, schedule: mockSchedule(), scheduleSaves: 0, markWrites: 0, failNextSave: false, newCheckins: 0, runs: mockRuns(), runSeq: 0, ranNow: [] as string[], skipped: [] as string[], pushDevices: [] as PushDevice[], extracted: 0, aiSeesAll: false, auth: { enabled: false, authed: true, password: '' }, tokens: [] as { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }[], tokenSeq: 0, talkProposal: false, talkCalls: [] as { message?: string; threadId?: string; runId?: string; opening?: string }[], ingested: false, holdReading: false, runPolls: 0, askQuestions: false, captures: 0, answered: false, emptyMode: false, accepted: new Set<string>(), settings: { ...mockSettings() }, embed: { provider: 'local', model: 'Xenova/all-MiniLM-L6-v2', dims: 384 } as EmbedSettings, keys: new Set<string>(['ANTHROPIC_API_KEY']), memory: [] as MemoryNote[], memSeq: 0, changeSeq: 0, linkSeq: 0, undoLog: new Map<string, (() => void)[]>() };
 const EMBED_PROVIDERS: EmbedProviderInfo[] = [
   { name: 'local', label: 'Local model (this machine)', hint: 'Runs privately on this machine with no network or API key.', needsBaseURL: false, needsModel: true, keyRequired: false },
   { name: 'openai-compatible', label: 'OpenAI-compatible endpoint', hint: 'Any /v1/embeddings server: OpenAI, Ollama, LM Studio, or a gateway.', needsBaseURL: true, needsModel: true, keyRequired: false },
@@ -643,18 +643,83 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
   }
   if (key === 'POST /changes') {
     const ops = (body as { ops: Op[] }).ops;
-    const touched = ops.flatMap((o) => ('id' in o ? [o.id] : 'nodeId' in o ? [o.nodeId] : []));
+    const touched = ops.flatMap((o) => ('id' in o ? [o.id] : 'nodeId' in o ? [o.nodeId] : 'from' in o ? [o.from, o.to] : []));
+    const rev: (() => void)[] = [];
     for (const o of ops) {
-      if (o.op === 'updateNode' && (o.patch.status === 'done' || o.patch.status === 'rejected')) state.stale.closed[o.id] = o.patch.status;
-      if (o.op === 'updateNode' && o.patch.due !== undefined) byId(o.id)!.due = o.patch.due;
-      if (o.op === 'mergeNodes') state.dups.merged[o.removeId] = o.keepId;
-      if (o.op === 'updateNode' && o.patch.hiddenFrom) {
-        byId(o.id)!.hiddenFrom = [...o.patch.hiddenFrom].sort();
-        state.markWrites++;
+      if (o.op === 'updateNode') {
+        const n = byId(o.id);
+        if (!n) continue;
+        if (o.patch.status !== undefined) {
+          const prevStatus = n.status;
+          const hadClosed = o.id in state.stale.closed;
+          const prevClosed = state.stale.closed[o.id];
+          n.status = o.patch.status;
+          if (o.patch.status === 'done' || o.patch.status === 'rejected') state.stale.closed[o.id] = o.patch.status;
+          rev.push(() => {
+            n.status = prevStatus;
+            if (hadClosed) state.stale.closed[o.id] = prevClosed;
+            else delete state.stale.closed[o.id];
+          });
+        }
+        if (o.patch.due !== undefined) {
+          const prevDue = n.due;
+          n.due = o.patch.due;
+          rev.push(() => { n.due = prevDue; });
+        }
+        if (o.patch.hiddenFrom) {
+          const prevHidden = [...n.hiddenFrom];
+          n.hiddenFrom = [...o.patch.hiddenFrom].sort();
+          state.markWrites++;
+          rev.push(() => { n.hiddenFrom = prevHidden; });
+        }
       }
+      if (o.op === 'createLink') {
+        const from = byId(o.from);
+        const to = byId(o.to);
+        if (!from || !to) continue;
+        const link = { id: hex('l', 9000 + ++state.linkSeq), from: o.from, to: o.to, type: o.type, note: o.note ?? '', createdAt: iso(0) };
+        G.links.push(link);
+        from.degree++;
+        to.degree++;
+        const prevArea = from.areaId;
+        if (o.type === 'PART_OF' && to.kind === 'area') from.areaId = to.id;
+        rev.push(() => {
+          const idx = G.links.findIndex((l) => l.id === link.id);
+          if (idx >= 0) G.links.splice(idx, 1);
+          from.degree = Math.max(0, from.degree - 1);
+          to.degree = Math.max(0, to.degree - 1);
+          from.areaId = prevArea;
+        });
+      }
+      if (o.op === 'deleteLink') {
+        const idx = G.links.findIndex((l) => l.id === o.id);
+        if (idx >= 0) {
+          const [removed] = G.links.splice(idx, 1);
+          const from = byId(removed.from);
+          const to = byId(removed.to);
+          if (from) from.degree = Math.max(0, from.degree - 1);
+          if (to) to.degree = Math.max(0, to.degree - 1);
+          const prevArea = from?.areaId ?? null;
+          if (from && removed.type === 'PART_OF' && to?.kind === 'area' && from.areaId === to.id) {
+            const nextArea = G.links.find((l) => l.from === from.id && l.type === 'PART_OF' && byId(l.to)?.kind === 'area')?.to ?? null;
+            from.areaId = nextArea;
+          }
+          rev.push(() => {
+            G.links.splice(idx, 0, removed);
+            if (from) {
+              from.degree++;
+              from.areaId = prevArea;
+            }
+            if (to) to.degree++;
+          });
+        }
+      }
+      if (o.op === 'mergeNodes') state.dups.merged[o.removeId] = o.keepId;
     }
     recomputeHidden(G.nodes);
-    const result: ApplyResult = { change: { ...CHANGES[0], id: 'c_x', summary: (body as { summary: string }).summary }, idMap: {}, touched };
+    const id = `c_x_${++state.changeSeq}`;
+    state.undoLog.set(id, rev);
+    const result: ApplyResult = { change: { ...CHANGES[0], id, summary: (body as { summary: string }).summary }, idMap: {}, touched };
     return { body: result };
   }
   if (key === 'GET /changes') {
@@ -665,7 +730,16 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     const list = CHANGES.filter((c) => (!actor || c.actor === actor) && (!q || c.summary.toLowerCase().includes(q)));
     return { body: list.slice(offset, offset + limit) };
   }
-  if (method === 'POST' && /^\/changes\/[^/]+\/undo$/.test('/' + seg.join('/'))) return { body: { ...CHANGES[0], undone: true } };
+  if (method === 'POST' && /^\/changes\/[^/]+\/undo$/.test('/' + seg.join('/'))) {
+    const id = seg[1];
+    const rev = state.undoLog.get(id);
+    if (rev) {
+      for (const fn of rev.reverse()) fn();
+      state.undoLog.delete(id);
+      recomputeHidden(G.nodes);
+    }
+    return { body: { ...CHANGES[0], id, undone: true } };
+  }
   if (key === 'POST /undo') return { body: { ...CHANGES[0], undone: true } };
   if (key === 'GET /sources') return { body: SOURCE_SUMMARIES };
   if (seg[0] === 'sources' && seg[1] && method === 'GET') return { body: SOURCES.find((s) => s.id === seg[1]) ?? SOURCES[0] };
@@ -1214,6 +1288,8 @@ async function main() {
         await page.waitForTimeout(250);
         // Put the mock back for later steps.
         state.stale = { snoozed: [], unsnoozed: [], closed: {} };
+        byId(budget)!.status = 'active';
+        byId(physio)!.status = 'active';
       });
 
       await step('due-soon', async () => {
@@ -1255,6 +1331,7 @@ async function main() {
         await page.locator('[data-testid="sheet-close"]').click();
         await page.waitForTimeout(250);
         state.stale = { snoozed: [], unsnoozed: [], closed: {} };
+        byId(debt)!.status = null;
         resetDue();
       });
 
@@ -1831,6 +1908,51 @@ async function main() {
       } finally {
         G.nodes.splice(G.nodes.length - extraNodes.length, extraNodes.length);
       }
+    });
+
+    await step('nodes-batch-actions', async () => {
+      await openView('nodes');
+      await see('[data-testid="nodes-select-toggle"]', 'the Select button in Nodes');
+      const work = titleId('Work');
+      const health = titleId('Health');
+      const demo = titleId('Demo');
+      const weekly = titleId('Weekly review');
+      await page.locator('[data-testid="nodes-area"]').selectOption(work);
+      await page.locator('[data-testid="nodes-status"]').selectOption('active');
+      await page.locator('[data-testid="nodes-select-toggle"]').click();
+      await see('[data-testid="nodes-batch-bar"]', 'the batch action bar');
+      await page.locator(`[data-testid="node-row"][data-id="${demo}"]`).click();
+      await page.locator(`[data-testid="node-row"][data-id="${weekly}"]`).click();
+      const countText = await page.locator('[data-testid="batch-count"]').innerText();
+      if (countText !== '2 selected') throw new Error(`batch count reads "${countText}"`);
+
+      // Mark Done, verify status updates and Undo toast restores them.
+      await page.locator('[data-testid="batch-done"]').click();
+      await page.waitForFunction(`!document.querySelector('[data-testid="nodes-batch-bar"]')`, undefined, { timeout: 5000 });
+      if (byId(demo)!.status !== 'done' || byId(weekly)!.status !== 'done') throw new Error('batch Done did not update node statuses');
+      await page.locator('.toast').last().getByRole('button', { name: 'Undo' }).click();
+      await page.waitForFunction(`document.querySelector('[data-testid="node-row"][data-id="${demo}"]')?.getAttribute('data-status') === 'active'`, undefined, { timeout: 5000 });
+      if (byId(demo)!.status !== 'active' || byId(weekly)!.status !== 'active') throw new Error('Undo did not restore statuses');
+
+      // Hide from AI, verify lock badge appears, then Undo.
+      await page.locator('[data-testid="nodes-select-toggle"]').click();
+      await page.locator(`[data-testid="node-row"][data-id="${demo}"]`).click();
+      await page.locator(`[data-testid="node-row"][data-id="${weekly}"]`).click();
+      await page.locator('[data-testid="batch-privacy"]').click();
+      await page.waitForFunction(`document.querySelector('[data-testid="node-row"][data-id="${demo}"] .lock') !== null`, undefined, { timeout: 5000 });
+      await page.locator('.toast').last().getByRole('button', { name: 'Undo' }).click();
+      await page.waitForFunction(`document.querySelector('[data-testid="node-row"][data-id="${demo}"] .lock') === null`, undefined, { timeout: 5000 });
+
+      // Move to Health, verify area changes, then Undo.
+      await page.locator('[data-testid="nodes-select-toggle"]').click();
+      await page.locator(`[data-testid="node-row"][data-id="${demo}"]`).click();
+      await page.locator(`[data-testid="node-row"][data-id="${weekly}"]`).click();
+      await page.locator('[data-testid="batch-area"]').selectOption(health);
+      await page.waitForFunction(`!document.querySelector('[data-testid="node-row"][data-id="${demo}"]')`, undefined, { timeout: 5000 });
+      if (byId(demo)!.areaId !== health || byId(weekly)!.areaId !== health) throw new Error('batch move to area did not update nodes');
+      await page.locator('.toast').last().getByRole('button', { name: 'Undo' }).click();
+      await see(`[data-testid="node-row"][data-id="${demo}"]`, 'Demo back under Work after Undo');
+      await page.locator('[data-testid="nodes-clear"]').click();
     });
 
     // Select a node by searching for it with the keyboard shortcut.
@@ -2556,6 +2678,14 @@ async function main() {
         await noSideways('Graph list');
         await pg.locator('[data-testid="nodes-area"]').selectOption(titleId('Health'));
         await pshot('graph-list');
+        await pg.locator('[data-testid="nodes-select-toggle"]').click();
+        await psee('[data-testid="nodes-batch-bar"]', 'the batch action bar on phone');
+        await noSideways('Graph list batch bar');
+        await pg.locator('[data-testid="batch-select-all"]').click();
+        const selectedTxt = await pg.locator('[data-testid="batch-count"]').innerText();
+        if (!/^\d+ selected$/.test(selectedTxt)) throw new Error(`phone batch count reads "${selectedTxt}"`);
+        await pg.locator('[data-testid="nodes-select-toggle"]').click();
+        await pg.waitForFunction(`!document.querySelector('[data-testid="nodes-batch-bar"]')`, undefined, { timeout: 4000 });
         await pg.locator('[data-testid="node-row"]').first().click();
         await psee('[data-testid="node-card"] h2', 'the node card from the phone list');
         await pg.locator('[data-testid="sheet-close"]').click();
