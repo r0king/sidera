@@ -245,7 +245,7 @@ export class GrafeoStorage implements Storage {
     return [...(await held('Thing', 'h.id')), ...(await held('Entry', 'h.nodeId'))];
   }
 
-  async listNodes(filter: { kind?: string; status?: Status | 'none'; areaId?: string; limit?: number; offset?: number } = {}): Promise<GraphNode[]> {
+  async listNodes(filter: { kind?: string; status?: Status | 'none'; areaId?: string; unlinked?: boolean; limit?: number; offset?: number } = {}): Promise<GraphNode[]> {
     const kind = filter.kind ? filter.kind.trim().toLowerCase() : null;
     const limit = clamp(filter.limit ?? 200, 1, 5000);
     const offset = Math.max(0, filter.offset ?? 0);
@@ -259,6 +259,7 @@ export class GrafeoStorage implements Storage {
         const a = this.root.areaOf(n.id);
         if (filter.areaId === 'none' ? a !== null : a !== filter.areaId) continue;
       }
+      if (filter.unlinked && this.root.degree(n.id) !== 0) continue;
       picked.push(n);
     }
     picked.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : byTitle(a, b)));

@@ -88,11 +88,14 @@ export function graphRoutes(ctx: AppContext): Hono {
   app.get('/api/nodes', async (c) => {
     const status = textParam(c, 'status');
     if (status !== undefined && !STATUS.includes(status)) bad(`"status" must be one of ${STATUS.join(', ')}.`);
+    const unlinked = textParam(c, 'unlinked');
+    if (unlinked !== undefined && unlinked !== '1' && unlinked !== '0') bad('"unlinked" must be 1 or 0.');
     return c.json(
       await storage.listNodes({
         kind: textParam(c, 'kind'),
         status: status as Status | 'none' | undefined,
         areaId: textParam(c, 'areaId'),
+        unlinked: unlinked === '1' ? true : undefined,
         limit: intParam(c, 'limit', 1, 5000),
         offset: intParam(c, 'offset', 0, 10_000_000),
       }),

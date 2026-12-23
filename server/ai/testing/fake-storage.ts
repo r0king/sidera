@@ -137,7 +137,7 @@ export class FakeStorage implements Storage {
   async getNodes(ids: string[]): Promise<GraphNode[]> {
     return ids.map((i) => this.state.nodes.get(i)).filter((n): n is GraphNode => !!n).map((n) => this.withDegree(n));
   }
-  async listNodes(filter: { kind?: string; status?: Status | 'none'; areaId?: string; limit?: number; offset?: number } = {}): Promise<GraphNode[]> {
+  async listNodes(filter: { kind?: string; status?: Status | 'none'; areaId?: string; unlinked?: boolean; limit?: number; offset?: number } = {}): Promise<GraphNode[]> {
     const kind = filter.kind ? filter.kind.trim().toLowerCase() : null;
     let all = [...this.state.nodes.values()].map((n) => this.withDegree(n));
     if (kind) all = all.filter((n) => n.kind === kind);
@@ -147,6 +147,7 @@ export class FakeStorage implements Storage {
     if (filter.areaId) {
       all = all.filter((n) => (filter.areaId === 'none' ? n.areaId === null : n.areaId === filter.areaId));
     }
+    if (filter.unlinked) all = all.filter((n) => n.degree === 0);
     all.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.title.localeCompare(b.title)));
     return all.slice(filter.offset ?? 0, (filter.offset ?? 0) + (filter.limit ?? 100));
   }

@@ -32,7 +32,7 @@ export interface GraphApi {
   /** Map's first load: areas, most connected nodes, links among them. */
   'GET /api/overview': { query: { limit?: number }; response: Subgraph };
   'GET /api/meta': { response: Meta };
-  'GET /api/nodes': { query: { kind?: string; status?: Status | 'none'; areaId?: string; limit?: number; offset?: number }; response: GraphNode[] };
+  'GET /api/nodes': { query: { kind?: string; status?: Status | 'none'; areaId?: string; unlinked?: '1' | '0'; limit?: number; offset?: number }; response: GraphNode[] };
   'GET /api/nodes/:id': { response: NodeDetail };
   'GET /api/nodes/:id/neighbours': { query: { depth?: number; limit?: number }; response: Subgraph };
   'GET /api/nodes/:id/series': { response: Series[] };

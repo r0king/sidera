@@ -1,4 +1,4 @@
-// Browse nodes: a paginated list filtered by area, kind, or status, with batch actions.
+// Browse nodes: a paginated list filtered by area, kind, status, or unlinked, with batch actions.
 import { useEffect, useMemo, useState } from 'react';
 import type { NodeDetail, Status } from '../../../shared/types.ts';
 import { commit, conflictText, openNode, undoChange } from '../actions.ts';
@@ -24,6 +24,7 @@ export function Nodes({ embedded = false }: { embedded?: boolean } = {}) {
   const [areaId, setAreaId] = useState('');
   const [kind, setKind] = useState('');
   const [status, setStatus] = useState('');
+  const [unlinked, setUnlinked] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -35,21 +36,22 @@ export function Nodes({ embedded = false }: { embedded?: boolean } = {}) {
         areaId: areaId || undefined,
         kind: kind || undefined,
         status: (status || undefined) as Status | 'none' | undefined,
+        unlinked: unlinked ? '1' : undefined,
         limit,
         offset,
       }),
     PAGE,
-    [areaId, kind, status, version],
+    [areaId, kind, status, unlinked, version],
     (n) => n.id,
   );
 
   useEffect(() => {
     setSelected(new Set());
-  }, [areaId, kind, status]);
+  }, [areaId, kind, status, unlinked]);
 
   const areaById = useMemo(() => new Map((meta?.areas ?? []).map((a) => [a.id, a.title])), [meta?.areas]);
   const kinds = useMemo(() => [...(meta?.kinds ?? [])].sort((a, b) => a.kind.localeCompare(b.kind)), [meta?.kinds]);
-  const filtered = !!(areaId || kind || status);
+  const filtered = !!(areaId || kind || status || unlinked);
   const visibleSelected = useMemo(() => list.items.filter((n) => selected.has(n.id)), [list.items, selected]);
   const allHidden = visibleSelected.length > 0 && visibleSelected.every((n) => (n.hiddenFrom ?? []).includes('ai'));
 
@@ -57,6 +59,7 @@ export function Nodes({ embedded = false }: { embedded?: boolean } = {}) {
     setAreaId('');
     setKind('');
     setStatus('');
+    setUnlinked(false);
   };
 
   const toggle = (id: string) => {
@@ -171,6 +174,15 @@ export function Nodes({ embedded = false }: { embedded?: boolean } = {}) {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className={`btn small ${unlinked ? 'on' : ''}`}
+            aria-pressed={unlinked}
+            data-testid="nodes-unlinked"
+            onClick={() => setUnlinked((v) => !v)}
+          >
+            Unlinked
+          </button>
           {filtered && (
             <button type="button" className="btn small quiet" data-testid="nodes-clear" onClick={clearFilters}>
               Clear
@@ -308,6 +320,7 @@ export function Nodes({ embedded = false }: { embedded?: boolean } = {}) {
                 data-kind={n.kind}
                 data-status={n.status ?? 'none'}
                 data-area={n.areaId ?? 'none'}
+                data-degree={n.degree}
                 role={selectMode ? 'checkbox' : undefined}
                 aria-checked={selectMode ? isSelected : undefined}
                 data-selected={selectMode ? (isSelected ? 'true' : 'false') : undefined}

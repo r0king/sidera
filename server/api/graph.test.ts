@@ -151,6 +151,41 @@ test('every graph route works through the app', async () => {
   });
 });
 
+test('the unlinked filter lists only nodes with no links, alone or with other filters', async () => {
+  await withStorage(async (box) => {
+    const { app } = await makeApp(box.storage);
+    const get = <T>(path: string, expect = 200) => call<T>(app, 'GET', path, undefined, expect);
+    const post = <T>(path: string, body?: unknown, expect = 200) => call<T>(app, 'POST', path, body, expect);
+
+    const health = (await get<Meta>('/api/meta')).areas.find((a) => a.title === 'Health')!.id;
+    const made = await post<ApplyResult>('/api/changes', {
+      summary: 'Add goal',
+      ops: [
+        { op: 'createNode', tempId: 'tmp:g', title: 'Run a 10k', kind: 'goal' },
+        { op: 'createLink', from: 'tmp:g', to: health, type: 'part of' },
+      ],
+    });
+    const goalId = made.idMap['tmp:g'];
+
+    // unlinked=1 returns only nodes with zero links (including unlinked areas), combinable with other filters
+    const allBeforeOrphan = await get<GraphNode[]>('/api/nodes?limit=100');
+    const unlinkedBefore = await get<GraphNode[]>('/api/nodes?unlinked=1');
+    assert.ok(unlinkedBefore.length > 0 && unlinkedBefore.every((n) => n.degree === 0));
+    assert.equal(unlinkedBefore.some((n) => n.id === goalId || n.id === health), false);
+    assert.equal((await get<GraphNode[]>('/api/nodes?unlinked=0')).length, allBeforeOrphan.length);
+    const orphan = await post<ApplyResult>('/api/changes', {
+      summary: 'Add unlinked note',
+      ops: [{ op: 'createNode', tempId: 'tmp:o', title: 'Loose thought', kind: 'note', status: 'active' }],
+    });
+    const orphanId = orphan.idMap['tmp:o'];
+    assert.deepEqual((await get<GraphNode[]>('/api/nodes?unlinked=1&kind=note')).map((n) => n.title), ['Loose thought']);
+    assert.deepEqual((await get<GraphNode[]>('/api/nodes?unlinked=1&areaId=none')).map((n) => n.title), ['Loose thought']);
+    assert.equal((await get<GraphNode[]>('/api/nodes?unlinked=1&kind=goal')).length, 0);
+    await post<Change>(`/api/changes/${orphan.change.id}/undo`);
+    assert.equal((await get<GraphNode[]>('/api/nodes?unlinked=1&kind=note')).some((n) => n.id === orphanId), false);
+  });
+});
+
 test('bad input is refused with a message a person can read', async () => {
   await withStorage(async (box) => {
     const { app } = await makeApp(box.storage);
@@ -168,6 +203,7 @@ test('bad input is refused with a message a person can read', async () => {
     await fail('GET', '/api/nodes?limit=abc', undefined, 400, /"limit" must be a whole number/);
     await fail('GET', '/api/nodes?limit=0', undefined, 400, /"limit"/);
     await fail('GET', '/api/nodes?status=bogus', undefined, 400, /"status" must be one of/);
+    await fail('GET', '/api/nodes?unlinked=bogus', undefined, 400, /"unlinked" must be 1 or 0/);
     await fail('GET', '/api/search?q=x&mode=magic', undefined, 400, /"mode"/);
     await fail('GET', '/api/search?q=x&limit=1000', undefined, 400, /"limit"/);
     await fail('GET', '/api/path?from=n_a', undefined, 400, /"to" is required/);

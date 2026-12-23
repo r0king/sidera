@@ -501,6 +501,7 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     const kind = query.get('kind')?.trim().toLowerCase();
     const status = query.get('status');
     const areaId = query.get('areaId');
+    const unlinked = query.get('unlinked') === '1';
     const offset = Math.max(0, Number(query.get('offset') ?? 0) || 0);
     const limit = Math.max(1, Number(query.get('limit') ?? 200) || 200);
     const picked = G.nodes
@@ -508,6 +509,7 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
         if (kind && n.kind !== kind) return false;
         if (status && (status === 'none' ? n.status !== null : n.status !== status)) return false;
         if (areaId && (areaId === 'none' ? n.areaId !== null : n.areaId !== areaId)) return false;
+        if (unlinked && n.degree !== 0) return false;
         return true;
       })
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.title.localeCompare(b.title)));
@@ -1940,6 +1942,14 @@ async function main() {
         await page.waitForFunction("document.querySelector('[data-testid=\"panel-nodes\"] .state.empty') !== null", undefined, { timeout: 5000 });
         await page.locator('[data-testid="nodes-clear"]').click();
         await see('[data-testid="nodes-more"]', 'Nodes Load more after clearing filters');
+        await page.locator('[data-testid="nodes-unlinked"]').click();
+        await page.waitForFunction("document.querySelector('[data-testid=\"nodes-unlinked\"]')?.getAttribute('aria-pressed') === 'true'", undefined, { timeout: 5000 });
+        await page.waitForFunction("document.querySelectorAll('[data-testid=\"node-row\"]').length === 50 && Array.from(document.querySelectorAll('[data-testid=\"node-row\"]')).every(el => el.getAttribute('data-degree') === '0')", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="nodes-kind"]').selectOption('goal');
+        await page.waitForFunction("document.querySelector('[data-testid=\"panel-nodes\"] .state.empty') !== null", undefined, { timeout: 5000 });
+        await page.locator('[data-testid="nodes-clear"]').click();
+        await page.waitForFunction("document.querySelector('[data-testid=\"nodes-unlinked\"]')?.getAttribute('aria-pressed') === 'false'", undefined, { timeout: 5000 });
+        await see('[data-testid="nodes-more"]', 'Nodes Load more after clearing unlinked filter');
         await page.locator('[data-testid="node-row"]').first().click();
         await see('[data-testid="node-panel"] .title-input', 'the node panel after clicking a node row');
       } finally {
@@ -2744,6 +2754,11 @@ async function main() {
         await pg.locator('[data-testid="sheet-close"]').click();
         await pg.waitForFunction("!document.querySelector('[data-testid=\"node-card\"]')", undefined, { timeout: 4000 });
         await pg.locator('[data-testid="nodes-clear"]').click();
+        await pg.locator('[data-testid="nodes-unlinked"]').click();
+        await pg.waitForFunction("document.querySelector('[data-testid=\"graph-list\"] .state.empty') !== null", undefined, { timeout: 4000 });
+        await noSideways('Graph list unlinked');
+        await pg.locator('[data-testid="nodes-clear"]').click();
+        await psee('[data-testid="graph-list"] [data-testid="node-row"]', 'nodes back after clearing Unlinked on phone');
         await pg.locator('[data-testid="mode-2d"]').click();
         await psee('[data-testid="map"] canvas', 'the 2D map after List');
       });
