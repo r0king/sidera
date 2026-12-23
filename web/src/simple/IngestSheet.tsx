@@ -5,6 +5,7 @@ import { goView, proposalChanged } from '../actions.ts';
 import { FILE_ACCEPT, FILE_KINDS, readPickedFile } from '../files.ts';
 import { enqueueAdd } from '../outbox.ts';
 import { notify, useApp } from '../store.ts';
+import { PageLink } from '../PageLink.tsx';
 import { useAsync } from '../ui.tsx';
 import { goTab } from './nav.ts';
 import { Sheet } from './Sheet.tsx';
@@ -21,6 +22,9 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
   const settings = useAsync(() => api.aiSettings(), [settingsVersion]);
   const [text, setText] = useState(initialText);
   const [file, setFile] = useState<string | null>(null);
+  /** The title of the web page whose text is in the box. It stays while that text is trimmed. */
+  const [page, setPage] = useState<string | null>(null);
+  const [fetching, setFetching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -33,7 +37,7 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
   }, [focusText]);
 
   const trimmed = text.trim();
-  const route: 'capture' | 'ingest' = !file && isShortLine(text) ? 'capture' : 'ingest';
+  const route: 'capture' | 'ingest' = !file && !page && isShortLine(text) ? 'capture' : 'ingest';
   const has = (job: 'ingest' | 'capture') => {
     const s = settings.data;
     if (!s) return true;
@@ -63,9 +67,9 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
   };
 
   const add = async () => {
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || fetching) return;
     const itemText = route === 'capture' ? trimmed : text;
-    const title = route === 'ingest' && file ? file.replace(/\.[^.]+$/, '') : undefined;
+    const title = route === 'ingest' && file ? file.replace(/\.[^.]+$/, '') : (page ?? undefined);
     const filename = route === 'ingest' ? file : null;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       saveOffline(route, itemText, title, filename);
@@ -103,14 +107,42 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
           className="ingest-input"
           rows={7}
           aria-label="Text to add"
-          placeholder="Paste or write anything: a journal entry, notes, a plan…"
+          placeholder="Paste or write anything: a journal entry, notes, a plan, a link…"
           value={text}
-          disabled={busy}
+          disabled={busy || fetching}
           onChange={(e) => {
             setText(e.target.value);
             if (file) setFile(null);
+            if (page && !e.target.value.trim()) setPage(null);
           }}
         />
+        {!page && !file && (
+          <PageLink
+            text={text}
+            disabled={busy || reading !== null}
+            onBusy={setFetching}
+            onError={setErr}
+            onPage={(t, title) => {
+              setText(t);
+              setPage(title);
+            }}
+          />
+        )}
+        {page && (
+          <div className="attached" data-testid="attached-page">
+            <span>Web page: {page} · {text.length.toLocaleString()} characters</span>
+            <button
+              type="button"
+              className="linklike"
+              onClick={() => {
+                setPage(null);
+                setText('');
+              }}
+            >
+              remove
+            </button>
+          </div>
+        )}
         {file && (
           <div className="attached" data-testid="attached">
             <span>Attached: {file} · {text.length.toLocaleString()} characters</span>
@@ -141,6 +173,7 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
               const picked = await readPickedFile(f);
               setText(picked.text);
               setFile(picked.filename);
+              setPage(null);
             } catch (x) {
               setErr(`Could not read ${f.name}. ${errorMessage(x)}`);
             } finally {
@@ -149,7 +182,7 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
             if (picker.current) picker.current.value = '';
           }}
         />
-        <button type="button" className="btn wide" onClick={() => picker.current?.click()} disabled={busy || reading !== null} data-testid="choose-file">
+        <button type="button" className="btn wide" onClick={() => picker.current?.click()} disabled={busy || fetching || reading !== null} data-testid="choose-file">
           {reading ? `Reading ${reading}…` : `Choose a file (${FILE_KINDS})`}
         </button>
         <p className="hint muted small-text" data-testid="composer-hint" data-route={trimmed ? route : 'none'}>
@@ -180,7 +213,7 @@ export function IngestSheet({ onClose, initialText = '', focusText = false }: { 
             {err}
           </div>
         )}
-        <button type="button" className="btn primary wide" data-testid="btn-add" disabled={!trimmed || busy || missing} onClick={() => void add()}>
+        <button type="button" className="btn primary wide" data-testid="btn-add" disabled={!trimmed || busy || fetching || missing} onClick={() => void add()}>
           {busy ? 'Sending…' : offline ? 'Save to send later' : 'Add to my graph'}
         </button>
       </div>

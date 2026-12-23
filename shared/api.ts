@@ -2,7 +2,7 @@
 // All bodies are JSON. Failures return ApiError (see types.ts) with a 4xx/5xx status.
 // The server listens on 127.0.0.1 only.
 import type {
-  Actor, AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, DueList, EmbedSettings, EmbedSettingsView, ExtractedFile, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
+  Actor, AiProfile, AiSettings, DuplicateDismissal, DuplicateList, AiSettingsView, ApplyResult, Change, ChatMode, ChatThread, CheckinRun, Digest, DueList, EmbedSettings, EmbedSettingsView, ExtractedFile, ExtractedPage, GraphNode, MemoryNote, Meta, OnThisDay, PrivacySettings,
   NodeDetail, Op, PathResult, Proposal, ProposalSummary, PushDevice, ScheduleSettings, ScheduleView, SearchHit, Series,
   Source, SourceSummary, StaleList, StaleSnooze, StarterQuestions, Status, Subgraph, TimelineEntry, AuthStatus, TokenScope, TokenView, ExportFormat, ExportFormatInfo,
 } from './types.ts';
@@ -131,6 +131,11 @@ export interface AiApi {
    * (passing the same filename). PDF, Word (.docx, .doc), web pages, CSV/TSV, JSON/JSONL, emails (.eml), plain text and Markdown.
    */
   'POST /api/extract': { body: 'multipart/form-data with a "file" field'; response: ExtractedFile };
+  /**
+   * Fetches a public web page (or a PDF or text file) and gives back its text. Like POST /api/extract,
+   * nothing is stored or sent to the AI. Addresses on this machine or a private network are refused.
+   */
+  'POST /api/extract/page': { body: { url: string }; response: ExtractedPage };
   /** The file types the readers accept, lower case with the dot, e.g. [".docx", ".md", ".pdf"]. */
   'GET /api/ingest/formats': { response: { extensions: string[] } };
   /** Quick capture: one line in, normally one log entry proposed. Same polling. */

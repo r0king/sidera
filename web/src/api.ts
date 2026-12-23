@@ -190,6 +190,8 @@ export const api = {
   testEmbedder: (s?: Partial<EmbedSettings>) => request<Res<'POST /api/embed/test'>>('POST', '/api/embed/test', s ?? {}),
   /** Turns a document, table, JSON or email file into text. Nothing is stored. */
   extract: (file: File) => upload<Res<'POST /api/extract'>>('/api/extract', file),
+  /** Fetches a public web page and gives back its text. Nothing is stored. */
+  extractPage: (url: string) => request<Res<'POST /api/extract/page'>>('POST', '/api/extract/page', { url } satisfies Body<'POST /api/extract/page'>),
   ingest: (body: Body<'POST /api/ingest'>) => request<Res<'POST /api/ingest'>>('POST', '/api/ingest', body),
   capture: (text: string) => request<Res<'POST /api/capture'>>('POST', '/api/capture', { text }),
   organise: (nodeId: string) => request<Res<'POST /api/nodes/:id/organise'>>('POST', `/api/nodes/${encodeURIComponent(nodeId)}/organise`),

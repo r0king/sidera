@@ -32,7 +32,7 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - [x] Batch actions in the Nodes list: select multiple nodes to mark Done or Dropped, move to an area, or hide/show for the AI in one undoable change
 - [x] Merge from any node card: add "Merge into another node…" to the Simple node card (matching the Full node panel)
 - [x] Filter for unlinked nodes: add an "Unlinked" filter in Browse nodes (`GET /api/nodes?unlinked=1`) so nodes with zero links are easy to find and connect
-- [ ] Ingest from a web page URL: paste an `http://` or `https://` URL in Add / Ingest to fetch the page server-side through the HTML reader (`server/ingest/readers.ts`)
+- [x] Ingest from a web page URL: paste an `http://` or `https://` URL in Add / Ingest to fetch the page server-side through the HTML reader (`server/ingest/readers.ts`)
 - [ ] Backup history in Settings: list recent daily backup folders (date, file count, size) alongside "Back up now" via `GET /api/backups`
 
 ## Log
@@ -64,3 +64,4 @@ Edit this list freely: reorder, delete, or add your own ideas at the top. Items 
 - 2026-12-17: Batch actions in the Nodes list. Added multi-select mode (`Select` / `Select all` / `Clear`) to Browse nodes to mark Done or Dropped, move to an area (or remove from areas), or hide/show for the AI in one undoable change with an Undo toast (`web/src/views/Nodes.tsx`, `web/src/batchOps.ts`).
 - 2026-12-17: Merge from any node card. Added "Merge into another node…" to the Simple node card, stacked the Merge modal above sheets with inline mobile-friendly search results, switched the card to the kept node on merge (even for off-map nodes), and added an Undo toast (`web/src/simple/NodeCard.tsx`, `web/src/Dialogs.tsx`, `web/src/merge.ts`, `web/src/styles.css`).
 - 2026-12-23: Unlinked filter. Browse nodes has an Unlinked button that lists only nodes with no links, on its own or with the area, kind and status filters (`GET /api/nodes?unlinked=1`, `web/src/views/Nodes.tsx`). Finished from work left uncommitted on 2026-12-18.
+- 2026-12-23: Add a web page. A link in Add (pasted, or shared from the phone) offers Get the text of this page, which fetches a public page, PDF or text file and puts its title, address and main text in the box to check before adding; Full mode's Inbox has it too. Private and local addresses are refused, redirects included (`POST /api/extract/page`, `server/ingest/webpage.ts`, `web/src/PageLink.tsx`).

@@ -29,7 +29,8 @@ const MOCK = process.argv.includes('--mock');
 const SKIP_3D = process.argv.includes('--skip-3d');
 // --only phone runs just the phone and service-worker steps; --only desktop leaves them out. Handy because the whole run is long.
 const ONLY = arg('--only');
-const MOCK_PORT = 4693;
+// --port gives the mock server another port, so --only desktop and --only phone can run side by side.
+const MOCK_PORT = Number(arg('--port') ?? 4693);
 const URL_ARG = arg('--url') ?? 'http://localhost:4680';
 const BASE = MOCK ? `http://localhost:${MOCK_PORT}` : URL_ARG.replace(/\/$/, '');
 const OUT = resolve(arg('--out') ?? join(tmpdir(), `sidera-ui-smoke-${Date.now()}`));
@@ -832,6 +833,12 @@ function route(method: string, path: string, query: URLSearchParams, body: unkno
     }
     const text = 'Quarterly review\n\nRevenue grew 12 percent.';
     return { body: { filename, text, chars: text.length, reader: 'PDF' } };
+  }
+  if (key === 'POST /extract/page') {
+    const url = String((body as { url?: string }).url ?? '');
+    if (url.includes('locked')) return { status: 502, body: { error: 'That site did not let Sidera read the page.', code: 'page_failed' } };
+    const text = 'The tide tables were printed by hand until 1958.';
+    return { body: { url, title: 'Tides', text, chars: text.length, reader: 'Web page' } };
   }
   if (key === 'POST /ingest') {
     state.ingested = true;
@@ -2319,8 +2326,8 @@ async function main() {
       pg.on('pageerror', (e) => failures.push(`phone page error: ${e.message}`));
       pg.on('console', (m) => {
         if (m.type() !== 'error') return;
-        // 401 is expected in the sign-in steps: a wrong password and an ended session answer it on purpose
-        if (m.text().includes('status of 400') || m.text().includes('status of 401') || m.text().includes('status of 409') || m.text().includes('status of 500')) return;
+        // 401 is expected in the sign-in steps: a wrong password and an ended session answer it on purpose; 502 is a web page that cannot be read
+        if (m.text().includes('status of 400') || m.text().includes('status of 401') || m.text().includes('status of 409') || m.text().includes('status of 500') || m.text().includes('status of 502')) return;
         if (state.offline && m.text().includes('net::ERR_')) return;
         failures.push(`phone console.error: ${m.text()}`);
       });
@@ -2501,6 +2508,32 @@ async function main() {
         await psee('.toast', 'the "sent" toast');
         if (!state.ingested) throw new Error('the file was not sent to /api/ingest');
         await pg.waitForTimeout(300);
+      });
+
+      await pstep('add-web-page', async () => {
+        if (!MOCK) return;
+        await pg.locator('[data-testid="open-ingest"]').click();
+        const box = pg.locator('[data-testid="ingest-input"]');
+        await box.fill('No link in this one');
+        if (await pg.locator('[data-testid="page-link"]').count()) throw new Error('the page button shows without a link');
+        await box.fill('https://example.com/locked');
+        await psee('[data-testid="read-page"]', 'the button that gets the page');
+        await bigEnough('[data-testid="read-page"]', 'the get page button');
+        await pg.locator('[data-testid="read-page"]').click();
+        await psee('[data-testid="ingest-sheet"] [role="alert"]', 'the reason the page could not be read');
+        if ((await box.inputValue()) !== 'https://example.com/locked') throw new Error('the link was lost after a failed read');
+        await box.fill('For the trip https://example.com/tides');
+        await pshot('add-web-page-link');
+        await pg.locator('[data-testid="read-page"]').click();
+        await psee('[data-testid="attached-page"]', 'the web page chip');
+        const got = await box.inputValue();
+        if (got !== 'For the trip\n\nTides\nhttps://example.com/tides\n\nThe tide tables were printed by hand until 1958.') throw new Error(`the box holds: ${got}`);
+        if (await pg.locator('[data-testid="page-link"]').count()) throw new Error('the page is offered again after it was read');
+        if (await pg.locator('[data-testid="ingest-sheet"] [role="alert"]').count()) throw new Error('the old error is still shown');
+        await noSideways('the add sheet with a web page');
+        await pshot('add-web-page');
+        await pg.keyboard.press('Escape');
+        await pg.waitForFunction("!document.querySelector('[data-testid=\"ingest-sheet\"]')", undefined, { timeout: 5000 });
       });
 
       await pstep('past-talks', async () => {

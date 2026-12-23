@@ -369,6 +369,10 @@ test('extract over HTTP: a file upload comes back as text; bad uploads are refus
   await bad(upload('broken.json', '{oops'), /not valid JSON/);
   await bad(upload('broken.eml', 'not an email'), /saved \.eml email/);
   await bad(app.request('/api/extract', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), /Choose a file|form upload/);
+  const page = (b: unknown) => app.request('/api/extract/page', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  await bad(page({}), /url is required/);
+  await bad(page({ url: 'not a link' }), /not a web address/);
+  await bad(page({ url: 'http://localhost:4680/api/overview' }), /private network/);
   assert.equal(storage.count().nodes, 0, 'extracting stores nothing');
 });
 

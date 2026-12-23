@@ -6,6 +6,7 @@ import { goView, openReview, refreshPending } from '../actions.ts';
 import { FILE_ACCEPT, FILE_KINDS, readPickedFile } from '../files.ts';
 import { enqueueAdd, flushOutbox, removeQueuedAdd, useOutbox } from '../outbox.ts';
 import { previewText } from '../outboxStore.ts';
+import { PageLink } from '../PageLink.tsx';
 import { notify, setState, useApp } from '../store.ts';
 import { Empty, ErrorBox, Loading, PanelHeader, plural, timeAgo, useAsync } from '../ui.tsx';
 
@@ -28,6 +29,9 @@ export function Inbox() {
   const [title, setTitle] = useState('');
   const [filename, setFilename] = useState<string | null>(null);
   const [busy, setBusy] = useState<'capture' | 'ingest' | null>(null);
+  /** The box holds a fetched page, so its own address is not offered again. */
+  const [fromPage, setFromPage] = useState(false);
+  const [fetching, setFetching] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [noProvider, setNoProvider] = useState(false);
@@ -85,6 +89,7 @@ export function Inbox() {
         setText('');
         setTitle('');
         setFilename(null);
+        setFromPage(false);
       }
       return;
     }
@@ -96,6 +101,7 @@ export function Inbox() {
       setText('');
       setTitle('');
       setFilename(null);
+      setFromPage(false);
       sources.reload();
       void refreshPending();
       openReview(r.proposalId);
@@ -105,6 +111,7 @@ export function Inbox() {
           setText('');
           setTitle('');
           setFilename(null);
+          setFromPage(false);
         }
       } else fail(e);
     } finally {
@@ -196,21 +203,35 @@ export function Inbox() {
           onChange={(e) => {
             setText(e.target.value);
             if (filename) setFilename(null);
+            if (!e.target.value.trim()) setFromPage(false);
           }}
-          placeholder="Paste a summary, notes, a journal entry…"
-          disabled={busy !== null}
+          placeholder="Paste a summary, notes, a journal entry, or a link to a web page…"
+          disabled={busy !== null || fetching}
         />
+        {!filename && !fromPage && (
+          <PageLink
+            text={text}
+            disabled={busy !== null || reading !== null}
+            onBusy={setFetching}
+            onError={setErr}
+            onPage={(t, pageTitle) => {
+              setText(t);
+              setFromPage(true);
+              if (!title.trim()) setTitle(pageTitle);
+            }}
+          />
+        )}
         <div className="row">
           <input aria-label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" disabled={busy !== null} />
           <input ref={file} type="file" accept={FILE_ACCEPT} hidden onChange={(e) => void pickFile(e.target.files?.[0])} data-testid="file-input" />
-          <button type="button" className="btn" onClick={() => file.current?.click()} disabled={busy !== null || reading !== null} title={FILE_KINDS}>
+          <button type="button" className="btn" onClick={() => file.current?.click()} disabled={busy !== null || fetching || reading !== null} title={FILE_KINDS}>
             {reading ? `Reading ${reading}…` : 'Pick a file…'}
           </button>
         </div>
         {filename && <div className="muted small-text">From file: {filename}</div>}
         <div className="row end">
           <span className="muted small-text">{text.trim() ? `${text.length.toLocaleString()} characters` : ''}</span>
-          <button type="submit" className="btn primary" disabled={busy !== null || !text.trim()}>
+          <button type="submit" className="btn primary" disabled={busy !== null || fetching || !text.trim()}>
             {busy === 'ingest' ? 'Starting…' : 'Read this'}
           </button>
         </div>

@@ -98,6 +98,18 @@ export interface ExtractedFile {
   reader: string;
 }
 
+/** What POST /api/extract/page gives back for a web address. */
+export interface ExtractedPage {
+  /** Where the text came from, after any redirects. */
+  url: string;
+  title: string;
+  /** The page's text, ready to show, trim and ingest. */
+  text: string;
+  chars: number;
+  /** The reader that handled it, e.g. "Web page", "PDF". */
+  reader: string;
+}
+
 export interface SourceSummary extends Omit<Source, 'text'> {
   chars: number;
   nodeCount: number;

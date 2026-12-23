@@ -2,7 +2,7 @@
 // Every route in AiApi (shared/api.ts) is here. No route ever returns a key.
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import type { AiApiStyle, AiProfile, AiProfileView, AiSettings, AiSettingsView, EmbedSettings, EmbedSettingsView, ExtractedFile, Op } from '../../shared/types.ts';
+import type { AiApiStyle, AiProfile, AiProfileView, AiSettings, AiSettingsView, EmbedSettings, EmbedSettingsView, ExtractedFile, ExtractedPage, Op } from '../../shared/types.ts';
 import { getKey, getSettings, saveSettings, setKey } from '../config.ts';
 import type { AppContext } from '../context.ts';
 import { embedPresets, listEmbedderInfo, testEmbedder } from '../embed/index.ts';
@@ -19,6 +19,7 @@ import { acceptProposal, discardProposal, mustGetProposal, summarise } from '../
 import type { Proposal } from '../../shared/types.ts';
 import { lastTest, listProviders, presets, testProfile } from '../ai/providers.ts';
 import { extractFile, readSource, supportedExtensions } from '../ingest/readers.ts';
+import { readPage } from '../ingest/webpage.ts';
 
 const API_STYLES: AiApiStyle[] = ['messages', 'responses', 'chat-completions'];
 const MAX_TEXT = 3_000_000;
@@ -238,6 +239,14 @@ export function aiRoutes(ctx: AppContext): Hono {
     if (!text.trim()) throw invalid('There is no text in that file.');
     if (text.length > MAX_TEXT) throw invalid('That file holds too much text (over 3 million characters). Split it first.');
     return c.json<ExtractedFile>({ filename, text, chars: text.length, reader });
+  });
+
+  app.post('/api/extract/page', async (c) => {
+    const b = await body(c);
+    if (typeof b.url !== 'string' || !b.url.trim()) throw invalid('url is required.');
+    const page = await readPage(b.url);
+    if (page.chars > MAX_TEXT) throw invalid('That page holds too much text (over 3 million characters).');
+    return c.json<ExtractedPage>(page);
   });
 
   app.post('/api/ingest', async (c) => {
